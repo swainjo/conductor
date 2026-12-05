@@ -53,6 +53,6 @@ no other path.
 
 ## Close-out
 
-- [~] Task: Review gate: **linear-review** per sub-issue plus epic seam pass; fix rounds
-- [ ] Task: Push branch, open PR to `swainjo/conductor` main, finish comments, set CON-9 and sub-issues In Review
+- [x] Task: Review gate: **linear-review** per sub-issue plus epic seam pass; fix rounds
+- [~] Task: Push branch, open PR to `swainjo/conductor` main, finish comments, set CON-9 and sub-issues In Review
 - [ ] Task: Mark **CON-9** Done in Linear per `Done policy`
