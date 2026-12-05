@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 START_MARKER = "<!-- conductor:tracker-rule:start -->"
 END_MARKER = "<!-- conductor:tracker-rule:end -->"
@@ -123,6 +124,22 @@ def install(workspace: Path, rule_file: Path) -> list[Path]:
     return targets
 
 
+class _Parser(argparse.ArgumentParser):
+    """ArgumentParser whose usage errors exit 1, not argparse's 2."""
+
+    def error(self, message: str) -> NoReturn:
+        """Print usage and the message to stderr, then exit 1.
+
+        Args:
+            message: The argparse error message.
+
+        Raises:
+            SystemExit: Always, with code 1.
+        """
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command line interface.
 
@@ -133,8 +150,10 @@ def main(argv: list[str] | None = None) -> int:
         0 on success, 1 on failure. Failures are reported on stderr as an
         ``error:`` line; ``InstallError`` is caught here and not raised.
     """
-    parser = argparse.ArgumentParser(description=__doc__)
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser = _Parser(description=__doc__)
+    sub = parser.add_subparsers(
+        dest="command", required=True, parser_class=_Parser
+    )
     inst = sub.add_parser("install", help="install the tracker rule block")
     inst.add_argument("--workspace", required=True, type=Path)
     inst.add_argument("--rule-file", type=Path, default=DEFAULT_RULE_FILE)

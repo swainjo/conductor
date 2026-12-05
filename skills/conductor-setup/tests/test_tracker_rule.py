@@ -166,3 +166,25 @@ def test_no_command_exits_nonzero():
     with pytest.raises(SystemExit) as exc:
         tracker_rule.main([])
     assert exc.value.code != 0
+
+
+def test_no_command_exits_1():
+    with pytest.raises(SystemExit) as exc:
+        tracker_rule.main([])
+    assert exc.value.code == 1
+
+
+def test_install_without_workspace_exits_1(capsys):
+    with pytest.raises(SystemExit) as exc:
+        tracker_rule.main(["install"])
+    assert exc.value.code == 1
+    assert "--workspace" in capsys.readouterr().err
+
+
+def test_help_exits_0(capsys):
+    with pytest.raises(SystemExit) as exc:
+        tracker_rule.main(["--help"])
+    assert exc.value.code == 0
+    with pytest.raises(SystemExit) as exc:
+        tracker_rule.main(["install", "--help"])
+    assert exc.value.code == 0
