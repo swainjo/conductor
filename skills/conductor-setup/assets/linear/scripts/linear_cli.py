@@ -485,7 +485,11 @@ def cmd_transition(
             plan["labels_remove"] = [issue_label["name"]]
 
     if args.state == "done":
-        plan["comment"] = (comment or "") + f"\n\nMerged: {args.pr}"
+        merged = f"Merged: {args.pr}"
+        if comment is None:
+            plan["comment"] = merged
+        else:
+            plan["comment"] = f"{comment}\n\n{merged}"
     else:
         plan["comment"] = comment
     print(json.dumps(plan, indent=2))

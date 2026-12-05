@@ -456,10 +456,31 @@ class TestTransitionChecks:
 
     def test_done_with_pr_only_comment(self, capsys):
         fake = FakeLinear(state="In Review", state_type="started")
-        _, out, _ = _run(
-            fake, ["CON-1", "--state", "done", "--pr", "abc123"], capsys
-        )
-        assert _plan(out)["comment"] == "\n\nMerged: abc123"
+        argv = ["CON-1", "--state", "done", "--pr", "abc123", "--execute"]
+        _, out, _ = _run(fake, argv, capsys)
+        assert _plan(out)["comment"] == "Merged: abc123"
+        body = fake.mutation_vars("commentCreate")["body"]
+        assert body == "Merged: abc123"
+
+    def test_done_with_empty_comment_keeps_separator(self, capsys):
+        fake = FakeLinear(state="In Review", state_type="started")
+        argv = ["CON-1", "--state", "done", "--pr", "p", "--comment", ""]
+        argv.append("--execute")
+        _, out, _ = _run(fake, argv, capsys)
+        assert _plan(out)["comment"] == "\n\nMerged: p"
+        body = fake.mutation_vars("commentCreate")["body"]
+        assert body == "\n\nMerged: p"
+
+    def test_done_with_comment_file_appends_merged(self, tmp_path, capsys):
+        f = tmp_path / "c.md"
+        f.write_bytes(b"line\n")
+        fake = FakeLinear(state="In Review", state_type="started")
+        argv = ["CON-1", "--state", "done", "--pr", "p", "--execute"]
+        argv += ["--comment-file", str(f)]
+        _, out, _ = _run(fake, argv, capsys)
+        assert _plan(out)["comment"] == "line\n\n\nMerged: p"
+        body = fake.mutation_vars("commentCreate")["body"]
+        assert body == "line\n\n\nMerged: p"
 
     def test_backward_refused_then_allowed(self, capsys):
         fake = FakeLinear(state="In Review", state_type="started")
