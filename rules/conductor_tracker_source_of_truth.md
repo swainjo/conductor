@@ -1,5 +1,6 @@
 ---
 trigger: always_on
+alwaysApply: true
 description: Conductor projects with a tracker file (conductor/linear.md or conductor/github.md) take lifecycle status from the issue tracker, never from plan.md or tracks.md.
 ---
 

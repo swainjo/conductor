@@ -212,8 +212,11 @@ row counts as `explicit`):
   authorization — post the finish comment, leave the status at In Review, and ask.
 
 When `Done policy` is `on-merge`: a merged PR authorises Done when (a) it
-references the issue (its id in the PR title or body, or in the head branch
-name), and (b) `gh pr view <n> --json state,mergedAt,baseRefName` shows
+references the issue (its id, case-insensitive, in the PR title or body, not
+adjacent to another letter or digit, so `ABC-12` does not match `ABC-123`; or a
+`/`-separated segment of the head branch equals the lowercased id or starts
+with it followed by `-`, so `abc-12` matches `abc-12-x` but not `abc-123-x`),
+and (b) `gh pr view <n> --json state,mergedAt,baseRefName` shows
 `state` = `MERGED` and `baseRefName` equal to the default branch from
 `gh repo view --json defaultBranchRef`. Then `Closes PREFIX-XXX` is also
 allowed in the PR body, and the agent sets Done with

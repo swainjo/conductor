@@ -190,6 +190,11 @@ python3 scripts/github_cli.py transition 12 --state in-review \
   Moving between `done` and `obsolete` reopens the issue and closes it with
   the new reason.
 - `triage` is treated as `backlog`.
+- Status labels are optional in a repo. Without the target's label,
+  `transition` is refused and the comment is **not** posted. If the repo has
+  no status labels, post the milestone comment with
+  `gh issue comment N --body-file F`, and use `transition` only for `done`
+  and `obsolete`.
 - Backward moves need `--allow-backward`; leaving `done` or `obsolete` counts
   as backward.
 - Exit codes: `0` ok; `1` argument error, issue not found, refused, or a failed
@@ -215,8 +220,9 @@ row counts as `explicit`):
   GitHub auto-closes the issue on merge when that keyword is present.
 
 When `Done policy` is `on-merge`: a merged PR authorises Closed when (a) it
-references the issue (`#N` in the PR title or body, or the head branch starts
-with `N-`), and (b) `gh pr view <n> --json state,mergedAt,baseRefName` shows
+references the issue (`#N` in the PR title or body, not preceded by a word
+character or `/` and not followed by a letter or digit; or a `/`-separated
+segment of the head branch equals `N` or starts with `N-`), and (b) `gh pr view <n> --json state,mergedAt,baseRefName` shows
 `state` = `MERGED` and `baseRefName` equal to the default branch from
 `gh repo view --json defaultBranchRef`. Then `Closes #N` is also allowed in the
 PR body. If GitHub has already closed the issue on merge, post only the
