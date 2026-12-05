@@ -64,14 +64,15 @@ ABC-12: Imperative summary
 ## Linear
 <issue URL>
 
-Closes ABC-12
-
 ## Summary
 - …
 
 ## Test plan
 - [ ] <project test command from conductor/workflow.md>
 ```
+
+Do **not** add `Closes ABC-12` until the user has explicitly authorized close in
+this session (unless `Done policy` is `on-merge`; see Hard rules).
 
 ## Linear comment templates
 
