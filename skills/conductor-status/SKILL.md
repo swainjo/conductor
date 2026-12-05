@@ -92,3 +92,12 @@ Follow this sequence to provide a status overview.
     -   **Phases (total):** The total number of major phases.
     -   **Tasks (total):** The total number of tasks.
     -   **Progress:** The overall progress of the plan, presented as tasks_completed/tasks_total (percentage_completed%).
+
+### 2.4 Drift (tracker-backed projects)
+
+Runs only when `conductor/linear.md` or `conductor/github.md` exists. This step
+is additive: do not change the output of the steps above.
+
+1.  **Run the reconciler:** If `scripts/conductor_reconcile.py` exists, run `python3 scripts/conductor_reconcile.py --workspace .`. It is read-only and prints one JSON object.
+2.  **Report drift:** If any of these keys is non-empty, add a "Drift" section listing each item under its key: `reconcile_candidates`, `merged_but_active`, `done_with_open_plan`, `stale_in_progress`, `in_progress_without_track`, `track_without_issue`. Show the item's `command` where present. Do **not** run any command or change any issue; applying a `reconcile_candidates` command needs the user's confirmation.
+3.  **No drift or no script:** If every drift key is empty, add nothing. If the script is absent or exits non-zero, say so in one line and continue.

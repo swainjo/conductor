@@ -216,7 +216,9 @@ project may enable **at most one** tracker.
     - Optional Domain / Platform / Quality labels (may be empty)
    **Write artifacts:**
     - Copy `assets/linear/linear.md` to `conductor/linear.md` and replace `{{…}}` placeholders. Do not write API keys.
-    - Copy `assets/linear/scripts/linear_cli.py` and `assets/linear/scripts/linear_create_issue.py` to the project `scripts/` directory (create `scripts/` if needed).
+    - Copy `assets/linear/scripts/linear_cli.py`, `assets/linear/scripts/linear_create_issue.py` and `assets/scripts/conductor_reconcile.py` to the project `scripts/` directory (create `scripts/` if needed).
+    - The template already carries `Done policy` = `explicit`; always write it as `explicit` and do not ask.
+    - **Offer the tracker rule:** Ask a **Yes/No question**: "Install the always-on rule that makes the tracker the source of truth for issue status? It writes a marked block into `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` at the project root." On **Yes**, run `python3 scripts/tracker_rule.py install --workspace .` (the script lives in this skill's `scripts/` directory, like `resume.py`; the workspace is the project root) and tell the user which file(s) it printed. On **No**, skip. The script is idempotent, so re-running setup is safe.
     - Explain the transport ladder: **Linear MCP → `scripts/linear_cli.py` (`LINEAR_API_KEY`) → ask the user**. Do not install or authenticate Linear MCP for the user; document Cursor's Linear plugin and Claude Code's Linear connector.
     - Do **not** also write `github.md`.
     - **Do not** copy plugin `linear-*` skills into `.cursor` / `.claude` / `.agents`. Those skills ship with Conductor and activate when `conductor/linear.md` exists.
@@ -228,6 +230,9 @@ project may enable **at most one** tracker.
     - Optional status labels (`in-progress`, `in-review`, `blocked`) — may skip
    **Write artifacts:**
     - Copy `assets/github/github.md` to `conductor/github.md` and replace `{{…}}` placeholders. Do not write tokens.
+    - Copy `assets/github/scripts/github_cli.py` and `assets/scripts/conductor_reconcile.py` to the project `scripts/` directory (create `scripts/` if needed).
+    - The template already carries `Done policy` = `explicit`; always write it as `explicit` and do not ask.
+    - **Offer the tracker rule:** Ask a **Yes/No question**: "Install the always-on rule that makes the tracker the source of truth for issue status? It writes a marked block into `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` at the project root." On **Yes**, run `python3 scripts/tracker_rule.py install --workspace .` (the script lives in this skill's `scripts/` directory, like `resume.py`; the workspace is the project root) and tell the user which file(s) it printed. On **No**, skip. The script is idempotent, so re-running setup is safe.
     - Explain the transport ladder: **GitHub MCP → `gh` → ask the user**. Do not install or authenticate GitHub MCP for the user; document that `gh` uses the user's existing GitHub auth.
     - Do **not** also write `linear.md`. Do **not** add a custom GraphQL Python client.
     - **Do not** copy plugin `github-*` skills into `.cursor` / `.claude` / `.agents`. Those skills ship with Conductor and activate when `conductor/github.md` exists.
