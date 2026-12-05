@@ -10,7 +10,7 @@ This repository is two things at once:
 | Layer | Paths | Destination |
 |-------|-------|-------------|
 | **Plugin product** | `skills/`, `rules/`, `README.md`, `plugin.json` | PRs to **upstream** |
-| **Your SDD workspace** | `conductor/` (this file, `linear.md`, tracks, plans) and root `scripts/linear_*.py` | Commit on **origin** (`swainjo/conductor`) only |
+| **Your SDD workspace** | `conductor/` (this file, `linear.md`, tracks, plans) and root `scripts/linear_*.py` and root `scripts/conductor_reconcile.py` | Commit on **origin** (`swainjo/conductor`) only |
 | **Fork-only plugins** | `gcp-dev/` and its `.claude-plugin/marketplace.json` entry | Commit on **origin** only |
 | **Fork-only skills (for now)** | `skills/stay-on-current-branch/`, `skills/skill-gap-review/`, `skills/goldfish-review/` | Commit on **origin** only until decided otherwise |
 
@@ -61,6 +61,7 @@ gh pr create --repo gemini-cli-extensions/conductor --base main
 - `conductor/` (including `linear.md`, tracks, this file)
 - `scripts/linear_cli.py`
 - `scripts/linear_create_issue.py`
+- `scripts/conductor_reconcile.py`
 - `gcp-dev/` and the `gcp-dev` entry in `.claude-plugin/marketplace.json`
 - `skills/stay-on-current-branch/`, `skills/skill-gap-review/` and
   `skills/goldfish-review/` (fork-only for now; they live in `skills/` but are
@@ -77,7 +78,7 @@ upstream.
 ```bash
 git fetch upstream
 git diff --name-only upstream/main...HEAD \
-  | grep -E '^(conductor/|gcp-dev/|scripts/linear_|\.claude-plugin/marketplace\.json|skills/(stay-on-current-branch|skill-gap-review|goldfish-review)/)'
+  | grep -E '^(conductor/|gcp-dev/|scripts/(linear_|conductor_)|\.claude-plugin/marketplace\.json|skills/(stay-on-current-branch|skill-gap-review|goldfish-review)/)'
 ```
 
 If that prints anything, drop those commits or recut the branch from
