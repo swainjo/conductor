@@ -92,15 +92,20 @@ git diff origin/main -- skills rules README.md plugin.json
 
 ## CON-9 upstream candidates (not yet picked)
 
-CON-9 adds tracker tooling that is upstream-eligible. These paths are not
-commits on `main` yet, so they are not in the table above. Pick them into a
-PR branch like the others, without the fork-only copies:
+CON-9 adds tracker tooling that is upstream-eligible (the always-on rule and
+its installer, the `transition` command for both backends, the drift
+reconciler, and the skill, template, README and test changes that go with
+them). These are not commits on `main` yet, so they are not in the table
+above. Do not pick from a hand-kept list; take every path CON-9 changed that
+is not fork-only:
 
-- `rules/conductor_tracker_source_of_truth.md`
-- `skills/conductor-setup/scripts/tracker_rule.py`
-- `skills/conductor-setup/assets/scripts/conductor_reconcile.py` (fork copy: `scripts/conductor_reconcile.py`, fork-only)
-- `skills/conductor-setup/assets/github/scripts/github_cli.py`
-- `transition` verb in `skills/conductor-setup/assets/linear/scripts/linear_cli.py` (fork copy: `scripts/linear_cli.py`, fork-only)
+```bash
+git diff --name-only <base>...<CON-9 merge> \
+  | grep -vE '^(conductor/|gcp-dev/|scripts/(linear_|conductor_))'
+```
+
+The root copies `scripts/linear_cli.py` and `scripts/conductor_reconcile.py`
+stay fork-only.
 
 ## FORK.md follow-ups (fork-only commit on main)
 
