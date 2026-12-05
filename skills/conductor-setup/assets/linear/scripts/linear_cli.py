@@ -16,16 +16,15 @@ Verbs:
   comment ABC-12 "body markdown"
   transition ABC-12 --state in-review [--comment-file F | --comment TEXT]
              [--pr URL_OR_SHA] [--allow-backward] [--execute]
-                                 # one-shot state change (+ label + comment); dry-run
-                                 # by default: prints a JSON plan, writes only with
-                                 # --execute. Canonical states: triage, backlog,
-                                 # in-progress, in-review, blocked, done, obsolete.
+      # one-shot state change (+ label + comment). Dry-run by default: prints
+      # a JSON plan, writes only with --execute. Canonical states: triage,
+      # backlog, in-progress, in-review, blocked, done, obsolete.
 
 Exit codes (fail-open friendly for hook callers):
   0  success
   2  LINEAR_API_KEY not set (degraded — caller should fall back, not treat as error)
   1  hard failure after retries (network/API/validation); for `transition` also
-     argument errors and refused transitions (argparse's own exit 2 is not used there)
+     argument errors and refused transitions (no argparse exit 2 there)
 
 Usage:
   LINEAR_API_KEY=lin_api_... python scripts/linear_cli.py get-issue ABC-12
@@ -204,6 +203,7 @@ def cmd_comment(api_key: str, identifier: str, body: str) -> dict:
         raise LinearCliError(f"Failed to comment on {identifier}")
     return {"identifier": identifier, "comment_id": result["comment"]["id"]}
 
+
 # --- transition -------------------------------------------------------------
 
 # Canonical state -> Linear workflow state name.
@@ -216,35 +216,68 @@ CANONICAL_TO_LINEAR = {
     "done": "Done",
     "obsolete": "Canceled",
 }
-_LINEAR_TO_CANONICAL = {name.lower(): key for key, name in CANONICAL_TO_LINEAR.items()}
+_LINEAR_TO_CANONICAL = {
+    name.lower(): key for key, name in CANONICAL_TO_LINEAR.items()
+}
 _FORWARD_ORDER = ["triage", "backlog", "in-progress", "in-review", "done"]
 _CLOSED = ("done", "obsolete")
 _BLOCKED = "Blocked"
 
 
 class _ArgError(Exception):
-    """Argument error on `transition`; surfaces as exit 1 (never argparse's 2)."""
+    """Argument error on `transition`; surfaces as exit 1, not argparse's 2."""
 
 
 class _TransitionParser(argparse.ArgumentParser):
-    """ArgumentParser whose usage errors raise instead of exiting with status 2."""
+    """ArgumentParser whose usage errors raise instead of exiting with 2."""
 
     def error(self, message: str):  # type: ignore[override]
+        """Raise instead of exiting.
+
+        Args:
+            message: The usage error text from argparse.
+
+        Raises:
+            _ArgError: Always.
+        """
         raise _ArgError(message)
 
 
 def _add_transition_args(parser: argparse.ArgumentParser) -> None:
+    """Add the `transition` arguments to a parser.
+
+    Args:
+        parser: The parser (or subparser) to extend.
+    """
     parser.add_argument("issue", help="Issue identifier, e.g. ABC-12")
-    parser.add_argument("--state", required=True, choices=list(CANONICAL_TO_LINEAR))
+    parser.add_argument(
+        "--state", required=True, choices=list(CANONICAL_TO_LINEAR)
+    )
     parser.add_argument("--comment", help="Comment text")
-    parser.add_argument("--comment-file", help="Read the comment from this UTF-8 file")
-    parser.add_argument("--pr", help="PR URL or SHA (required with --state done)")
+    parser.add_argument(
+        "--comment-file", help="Read the comment from this UTF-8 file"
+    )
+    parser.add_argument(
+        "--pr", help="PR URL or SHA (required with --state done)"
+    )
     parser.add_argument("--allow-backward", action="store_true")
-    parser.add_argument("--execute", action="store_true", help="Apply the plan (default: dry-run)")
+    parser.add_argument(
+        "--execute",
+        action="store_true",
+        help="Apply the plan (default: dry-run)",
+    )
 
 
 def _is_backward(current: str | None, target: str) -> bool:
-    """True when moving from `current` to `target` goes against the lifecycle."""
+    """Tell whether a move goes against the lifecycle.
+
+    Args:
+        current: Canonical state the issue is in, or None if unknown.
+        target: Canonical state requested.
+
+    Returns:
+        True when the move is backward (see the spec's FR-3 check 5).
+    """
     if current is None:
         return False
     if current in _CLOSED:
@@ -254,8 +287,21 @@ def _is_backward(current: str | None, target: str) -> bool:
     return False
 
 
-def _team_workflow(api_key: str, team_id: str) -> tuple[list[dict], list[dict]]:
-    """Return (workflow states, labels visible to the team) for a team."""
+def _team_workflow(
+    api_key: str, team_id: str
+) -> tuple[list[dict], list[dict]]:
+    """Fetch a team's workflow states and visible labels.
+
+    Args:
+        api_key: Linear API key.
+        team_id: Linear team id.
+
+    Returns:
+        A (states, labels) pair of node lists with `id` and `name`.
+
+    Raises:
+        LinearCliError: If the GraphQL request fails.
+    """
     query = """
     query TeamWorkflow($teamId: String!) {
       team(id: $teamId) {
@@ -271,7 +317,15 @@ def _team_workflow(api_key: str, team_id: str) -> tuple[list[dict], list[dict]]:
 
 
 def _find_named(nodes: list[dict], name: str) -> dict | None:
-    """First node whose name matches `name` case-insensitively, else None."""
+    """Find a node by name, ignoring case and surrounding whitespace.
+
+    Args:
+        nodes: Nodes with a `name` key.
+        name: Name to look for.
+
+    Returns:
+        The first matching node, or None.
+    """
     for node in nodes:
         if node["name"].strip().lower() == name.strip().lower():
             return node
@@ -279,7 +333,18 @@ def _find_named(nodes: list[dict], name: str) -> dict | None:
 
 
 def _validate_transition_args(args: argparse.Namespace) -> str | None:
-    """Check 1: return the comment text (or None); raise _ArgError on bad input."""
+    """Run check 1 (argument errors) and load the comment text.
+
+    Args:
+        args: Parsed `transition` arguments.
+
+    Returns:
+        The comment text from --comment or --comment-file, or None.
+
+    Raises:
+        _ArgError: On conflicting or invalid options, or when the comment
+            file cannot be read or is not valid UTF-8.
+    """
     if args.comment is not None and args.comment_file is not None:
         raise _ArgError("--comment and --comment-file are mutually exclusive")
     if args.pr is not None and not args.pr.strip():
@@ -290,20 +355,49 @@ def _validate_transition_args(args: argparse.Namespace) -> str | None:
         try:
             return Path(args.comment_file).read_bytes().decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
-            raise _ArgError(f"cannot read comment file {args.comment_file}: {exc}") from exc
+            raise _ArgError(
+                f"cannot read comment file {args.comment_file}: {exc}"
+            ) from exc
     return args.comment
 
 
 def _step_failure(step: str, detail: str, state_applied: bool) -> str:
-    applied = "the state change was applied" if state_applied else "the state change was NOT applied"
+    """Build the stderr message for a failed write step.
+
+    Args:
+        step: Name of the step that failed.
+        detail: Why it failed.
+        state_applied: Whether the state change had already been applied.
+
+    Returns:
+        The message text.
+    """
+    applied = (
+        "the state change was applied"
+        if state_applied
+        else "the state change was NOT applied"
+    )
     return f"transition failed at step '{step}': {detail}; {applied}"
 
 
-def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) -> tuple[dict, int]:
-    """Plan (and with --execute apply) a state transition; return (plan, exit code).
+def cmd_transition(
+    api_key: str, args: argparse.Namespace, comment: str | None
+) -> tuple[dict, int]:
+    """Plan a state transition and, with --execute, apply it.
 
-    The plan JSON is printed once, before any write. Raises LinearCliError for
-    read failures and failed writes (message names the failed step).
+    The plan JSON is printed once, before any write.
+
+    Args:
+        api_key: Linear API key.
+        args: Parsed `transition` arguments.
+        comment: Comment text from check 1, or None.
+
+    Returns:
+        A (plan, exit code) pair.
+
+    Raises:
+        LinearCliError: If a read fails, or a write fails (the message
+            names the failed step and whether the state change applied).
     """
     target = args.state
     target_name = CANONICAL_TO_LINEAR[target]
@@ -313,7 +407,11 @@ def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) 
     issue_labels = (issue.get("labels") or {}).get("nodes", [])
 
     # Label mode: no Blocked workflow state, but a Blocked label is visible.
-    label = None if _find_named(states, _BLOCKED) else _find_named(team_labels, _BLOCKED)
+    label = (
+        None
+        if _find_named(states, _BLOCKED)
+        else _find_named(team_labels, _BLOCKED)
+    )
     issue_label = _find_named(issue_labels, _BLOCKED)
 
     if state.get("type") == "completed":
@@ -323,7 +421,9 @@ def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) 
     elif label is not None and issue_label is not None:
         current = "blocked"
     else:
-        current = _LINEAR_TO_CANONICAL.get((state.get("name") or "").strip().lower())
+        current = _LINEAR_TO_CANONICAL.get(
+            (state.get("name") or "").strip().lower()
+        )
 
     plan: dict = {
         "issue": args.issue,
@@ -339,6 +439,16 @@ def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) 
     }
 
     def stop(reason: str, allowed: bool, code: int) -> tuple[dict, int]:
+        """Print the plan with a reason and return it with the exit code.
+
+        Args:
+            reason: Value for the plan's `reason`.
+            allowed: Value for the plan's `allowed`.
+            code: Exit code to return.
+
+        Returns:
+            The (plan, code) pair.
+        """
         plan.update(allowed=allowed, reason=reason)
         print(json.dumps(plan, indent=2))
         return plan, code
@@ -356,11 +466,21 @@ def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) 
         plan["mapped_status"] = state.get("name")
         plan["labels_add"] = [label["name"]]
     elif target == "blocked" and target_state is None:
-        return stop("team has no Blocked workflow state and no Blocked label", False, EXIT_HARD_FAILURE)
+        return stop(
+            "team has no Blocked workflow state and no Blocked label",
+            False,
+            EXIT_HARD_FAILURE,
+        )
     elif target_state is None:
-        return stop(f"team has no workflow state named {target_name!r}", False, EXIT_HARD_FAILURE)
+        return stop(
+            f"team has no workflow state named {target_name!r}",
+            False,
+            EXIT_HARD_FAILURE,
+        )
     else:
-        need_state = (state.get("name") or "").strip().lower() != target_name.lower()
+        need_state = (
+            state.get("name") or ""
+        ).strip().lower() != target_name.lower()
         if label is not None and issue_label is not None:
             plan["labels_remove"] = [issue_label["name"]]
 
@@ -375,6 +495,17 @@ def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) 
     state_applied = False
 
     def write(step: str, mutation: str, variables: dict, key: str) -> None:
+        """Run one mutation and require `success`.
+
+        Args:
+            step: Step name for error messages.
+            mutation: GraphQL mutation text.
+            variables: Mutation variables.
+            key: Payload field holding `success`.
+
+        Raises:
+            LinearCliError: If the request fails or success is false.
+        """
         try:
             ok = graphql(api_key, mutation, variables)[key]["success"]
             detail = "API reported success=false"
@@ -387,7 +518,8 @@ def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) 
         write(
             "state change",
             "mutation SetState($id: String!, $stateId: String!) {"
-            " issueUpdate(id: $id, input: { stateId: $stateId }) { success } }",
+            " issueUpdate(id: $id, input: { stateId: $stateId })"
+            " { success } }",
             {"id": issue["id"], "stateId": target_state["id"]},
             "issueUpdate",
         )
@@ -412,7 +544,8 @@ def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) 
         write(
             "comment",
             "mutation Comment($issueId: String!, $body: String!) {"
-            " commentCreate(input: { issueId: $issueId, body: $body }) { success } }",
+            " commentCreate(input: { issueId: $issueId, body: $body })"
+            " { success } }",
             {"issueId": issue["id"], "body": plan["comment"]},
             "commentCreate",
         )
@@ -420,7 +553,14 @@ def cmd_transition(api_key: str, args: argparse.Namespace, comment: str | None) 
 
 
 def _main_transition(argv: list[str]) -> int:
-    """Run `transition`; argument errors exit 1, missing credentials exit 2."""
+    """Run `transition`; argument errors exit 1, missing credentials exit 2.
+
+    Args:
+        argv: Arguments after the `transition` verb.
+
+    Returns:
+        The process exit code.
+    """
     parser = _TransitionParser(prog="linear_cli.py transition")
     _add_transition_args(parser)
     try:
@@ -431,7 +571,11 @@ def _main_transition(argv: list[str]) -> int:
         return EXIT_HARD_FAILURE
     api_key = os.environ.get("LINEAR_API_KEY", "").strip()
     if not api_key:
-        print("LINEAR_API_KEY not set — cannot reach Linear. See conductor/linear.md.", file=sys.stderr)
+        print(
+            "LINEAR_API_KEY not set - cannot reach Linear. "
+            "See conductor/linear.md.",
+            file=sys.stderr,
+        )
         return EXIT_NO_KEY
     try:
         return cmd_transition(api_key, args, comment)[1]
@@ -460,14 +604,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_comment.add_argument("identifier")
     p_comment.add_argument("body")
 
-    p_tr = sub.add_parser("transition", help="One-shot state change with optional comment")
+    p_tr = sub.add_parser(
+        "transition", help="One-shot state change with optional comment"
+    )
     _add_transition_args(p_tr)
 
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    raw = sys.argv[1:] if argv is None else argv
+    """Entry point: dispatch `transition`, else the original verbs."""
+    raw =sys.argv[1:] if argv is None else argv
     if raw and raw[0] == "transition":
         return _main_transition(raw[1:])
     args = build_parser().parse_args(argv)
