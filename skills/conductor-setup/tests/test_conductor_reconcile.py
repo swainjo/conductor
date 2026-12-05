@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import http.client
 import io
 import json
 import subprocess
@@ -861,13 +862,14 @@ def test_linear_lookup_null_issue_is_not_found(
     assert r["track_without_issue"][0]["issue_id"] == "CON-5"
 
 
-def test_gh_invalid_json_on_github_exit_2(tmp_path, env, monkeypatch, capsys):
+def test_gh_invalid_json_on_github_exit_1(tmp_path, env, monkeypatch, capsys):
     monkeypatch.setattr(
         cr.subprocess,
         "run",
         lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "not json", ""),
     )
-    assert run_main(make_ws(tmp_path, backend="github"), capsys)[0] == 2
+    code, out, err = run_main(make_ws(tmp_path, backend="github"), capsys)
+    assert code == 1 and out == "" and err.startswith("error:")
 
 
 def test_track_with_bad_metadata_json_is_without_issue(tmp_path, env, capsys):
@@ -1106,7 +1108,91 @@ def test_r5_malformed_lookup_response_exit_1(
     assert code == 1 and err.startswith("error:")
 
 
-def test_r5_malformed_github_json_shape_exit_2(tmp_path, env, capsys):
+def test_r5_malformed_github_json_shape_exit_1(tmp_path, env, capsys):
     env.gh_issues = [{"title": "no number"}]
     code, out, err = run_main(make_ws(tmp_path, backend="github"), capsys)
-    assert code == 2 and "error:" in err
+    assert code == 1 and err.startswith("error:")
+
+
+# ------------------------------------------------ review fix round 2 (CON-18)
+
+
+def test_r2_non_utf8_body_exit_1(tmp_path, env, monkeypatch, capsys):
+    class Bad(_Resp):
+        def read(self) -> bytes:
+            return b"\xff\xfe{"
+
+    monkeypatch.setattr(
+        cr.urllib.request, "urlopen", lambda req, timeout=None: Bad("")
+    )
+    code, out, err = run_main(make_ws(tmp_path), capsys)
+    assert code == 1 and out == "" and err.startswith("error:")
+    assert "Traceback" not in err
+
+
+def test_r2_incomplete_read_is_retried_then_exit_1(
+    tmp_path, env, monkeypatch, capsys
+):
+    calls = []
+
+    def urlopen(req, timeout=None):
+        calls.append(1)
+        raise http.client.IncompleteRead(b"abc", 10)
+
+    monkeypatch.setattr(cr.urllib.request, "urlopen", urlopen)
+    code, out, err = run_main(make_ws(tmp_path), capsys)
+    assert code == 1 and err.startswith("error:") and "Traceback" not in err
+    assert len(calls) == cr._MAX_ATTEMPTS
+
+
+def test_r2_incomplete_read_then_success(tmp_path, env, monkeypatch, capsys):
+    real = env.urlopen
+    errors = [http.client.IncompleteRead(b"a", 5)]
+
+    def urlopen(req, timeout=None):
+        if errors:
+            raise errors.pop()
+        return real(req, timeout)
+
+    monkeypatch.setattr(cr.urllib.request, "urlopen", urlopen)
+    assert report(make_ws(tmp_path), capsys)["backend"] == "linear"
+
+
+def test_r2_github_pr_list_malformed_json_exit_1(
+    tmp_path, env, monkeypatch, capsys
+):
+    real = env.run
+
+    def run(argv, **kw):
+        if argv[1:3] == ["pr", "list"]:
+            return subprocess.CompletedProcess(argv, 0, "{bad", "")
+        return real(argv, **kw)
+
+    monkeypatch.setattr(cr.subprocess, "run", run)
+    code, out, err = run_main(make_ws(tmp_path, backend="github"), capsys)
+    assert code == 1 and err.startswith("error:")
+
+
+def test_r3_non_object_lookup_response_exit_1(
+    tmp_path, env, monkeypatch, capsys
+):
+    real = env.run
+
+    def run(argv, **kw):
+        if argv[1:3] == ["issue", "view"]:
+            return subprocess.CompletedProcess(argv, 0, "[1]", "")
+        return real(argv, **kw)
+
+    monkeypatch.setattr(cr.subprocess, "run", run)
+    tracks = {"t9": ({"track_id": "t9", "github": "9"}, "")}
+    ws = make_ws(tmp_path, backend="github", tracks=tracks)
+    code, out, err = run_main(ws, capsys)
+    assert code == 1 and out == ""
+    assert "gh issue view: unexpected output" in err
+
+
+def test_r4_non_integer_argument_chains_cause():
+    convert = cr._int_at_least(1)
+    with pytest.raises(cr.argparse.ArgumentTypeError) as info:
+        convert("abc")
+    assert isinstance(info.value.__cause__, ValueError)
