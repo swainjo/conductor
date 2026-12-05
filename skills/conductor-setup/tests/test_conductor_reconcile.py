@@ -1196,3 +1196,38 @@ def test_r4_non_integer_argument_chains_cause():
     with pytest.raises(cr.argparse.ArgumentTypeError) as info:
         convert("abc")
     assert isinstance(info.value.__cause__, ValueError)
+
+
+# ------------------------------------------------------ seam review (CON-9)
+
+
+def _bad_pr_list(env, monkeypatch, text):
+    real = env.run
+
+    def run(argv, **kwargs):
+        if argv[1:3] == ["pr", "list"]:
+            return subprocess.CompletedProcess(argv, 0, text, "")
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(cr.subprocess, "run", run)
+
+
+@pytest.mark.parametrize("text", ['{"a": 1}', "[1]", '"x"'])
+def test_s7_bad_pr_list_shape_github_exit_1(
+    tmp_path, env, monkeypatch, capsys, text
+):
+    _bad_pr_list(env, monkeypatch, text)
+    code, out, err = run_main(make_ws(tmp_path, backend="github"), capsys)
+    assert code == 1 and out == "" and err.startswith("error:")
+    assert "Traceback" not in err
+
+
+@pytest.mark.parametrize("text", ['{"a": 1}', "[1]", '"x"'])
+def test_s7_bad_pr_list_shape_linear_not_available(
+    tmp_path, env, monkeypatch, capsys, text
+):
+    _bad_pr_list(env, monkeypatch, text)
+    env.open_issues = [lin("CON-12")]
+    r = report(make_ws(tmp_path), capsys)
+    assert r["prs_available"] is False
+    assert r["reconcile_candidates"] == [] and r["merged_but_active"] == []
