@@ -49,3 +49,17 @@ def test_github_template_does_not_contain_secrets():
     assert "ghp_" not in text
     assert "GITHUB_TOKEN=" not in text
     assert "lin_api_" not in text
+
+
+def test_github_template_has_done_policy_row():
+    text = TEMPLATE.read_text()
+    assert "| **Done policy** | `explicit` |" in text
+    assert "`on-merge`" in text
+
+
+def test_github_template_documents_transition_and_on_merge_close():
+    text = TEMPLATE.read_text()
+    assert "scripts/github_cli.py transition" in text
+    assert "conductor_reconcile.py" in text
+    assert "`Closes #N` in the PR body is allowed" in text
+    assert "close-out comment" in text

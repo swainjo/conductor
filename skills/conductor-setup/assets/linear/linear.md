@@ -14,10 +14,39 @@ Linear-first is **on** when this file exists. Do not commit API keys.
 | **Team id** | `{{TEAM_ID}}` |
 | **Issue prefix** | `{{PREFIX}}` |
 | **Issue URL** | `https://linear.app/{{WORKSPACE}}/issue/{{PREFIX}}XXX/…` |
+| **Done policy** | `explicit` |
 
 **Fallback:** `LINEAR_API_KEY` (Linear → Settings → API → Personal API keys)
-powers `scripts/linear_cli.py` when the Linear MCP is unavailable.
+powers `scripts/linear_cli.py` when the Linear MCP is unavailable. Its
+`transition` command moves an issue and posts the comment in one step (dry run
+unless `--execute`); `scripts/conductor_reconcile.py` is a read-only drift
+report.
 `LINEAR_TEAM_NAME` (or `--team`) is required by `scripts/linear_create_issue.py`.
+
+## Done policy
+
+| Value | Meaning |
+|-------|---------|
+| `explicit` | Default. Done needs an explicit user instruction in the current session. |
+| `on-merge` | A merged PR authorises Done when (a) it references the issue, and (b) `gh pr view <n> --json state,mergedAt,baseRefName` shows `state` = `MERGED` and `baseRefName` equal to the default branch from `gh repo view --json defaultBranchRef`. |
+
+A tracker file with no `Done policy` row is read as `explicit`.
+
+## Canonical states
+
+`triage`, `backlog`, `in-progress`, `in-review`, `blocked`, `done`, `obsolete`
+map to the Linear workflow states Triage, Backlog, In Progress, In Review,
+Blocked, Done and Canceled. If the team has no Blocked workflow state,
+`blocked` is carried by a `Blocked` label.
+
+```
+python3 scripts/linear_cli.py transition <ISSUE> --state <state> \
+  [--comment-file PATH | --comment TEXT] [--pr URL_OR_SHA] \
+  [--allow-backward] [--execute]
+```
+
+Without `--execute` it prints the JSON plan and writes nothing. `--state done`
+requires `--pr`.
 
 ## Label taxonomy
 
