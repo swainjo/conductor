@@ -137,7 +137,7 @@ Read the prefix from `conductor/linear.md`. Examples below use `ABC-`.
 | Branch | `{prefix}-{num}-{short-slug}` | `abc-12-get-protocol` |
 | Commit subject | `(ABC-XXX)` suffix or prefix | `feat(server): add get_protocol (ABC-12)` |
 | PR title | `ABC-XXX: <imperative summary>` | `ABC-12: Serve get_protocol from the server` |
-| PR body | Link + closes line (`Closes ABC-12` only on explicit user instruction, or per `Done policy`) | issue URL · `Closes ABC-12` |
+| PR body | Link + closes line (`Closes ABC-12` only on explicit user instruction, or per `Done policy`) | issue URL · `Closes ABC-12` (only when authorised) |
 
 **Do not** comment on Linear for every file save. Comment only at **milestones**
 (phase done, PR opened, blocked, ready for review).
@@ -186,9 +186,11 @@ python3 scripts/linear_cli.py transition ABC-12 --state in-review \
 - The comment comes from `--comment-file PATH` (preferred for multiline text) or
   `--comment TEXT`; an empty comment is an argument error.
 - `--state done` requires `--pr URL_OR_SHA`; the comment gains a
-  `Merged: <pr>` line.
-- Backward moves need `--allow-backward`. Exit codes: `0` ok, `1` refused or
-  argument error, `2` missing credentials.
+  `Merged: <pr>` line (with no comment, the body is exactly `Merged: <pr>`).
+- Backward moves need `--allow-backward`; leaving `done` or `obsolete` counts
+  as backward.
+- Exit codes: `0` ok; `1` argument error, issue not found, refused, or a failed
+  write; `2` missing credentials.
 - On teams with no Blocked workflow state, `blocked` is carried by a `Blocked`
   label.
 - Lifecycle gates: move to `in-progress` at session start, to `in-review` once
@@ -201,6 +203,7 @@ python3 scripts/linear_cli.py transition ABC-12 --state in-review \
   committed and pushed, tests for the touched surfaces green, finish comment
   posted, and the PR open when one was requested. Never set In Review with
   unpushed work, failing checks, or tasks still in flight.
+
 When `Done policy` in `conductor/linear.md` is `explicit` (default; a missing
 row counts as `explicit`):
 

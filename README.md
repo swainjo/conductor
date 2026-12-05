@@ -419,8 +419,9 @@ lifecycle status; `plan.md` markers and `tracks.md` do not.
   agent to read open issues from the tracker before answering "what's next" or
   "status". Antigravity and Cursor load it from `rules/`. For Claude Code and
   Gemini CLI, setup offers to write it into `AGENTS.md` / `CLAUDE.md` /
-  `GEMINI.md` with `skills/conductor-setup/scripts/tracker_rule.py install
-  --workspace .` (idempotent, marker-delimited).
+  `GEMINI.md` with `python3 <conductor-setup skill directory>/scripts/tracker_rule.py
+  install --workspace <project root>` (the script ships with the skill and is not
+  copied into the project; idempotent, marker-delimited).
 - **One-shot transition:** `scripts/linear_cli.py transition` and
   `scripts/github_cli.py transition` move an issue between `triage`,
   `backlog`, `in-progress`, `in-review`, `blocked`, `done` and `obsolete` and

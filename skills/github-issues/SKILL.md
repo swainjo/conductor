@@ -186,10 +186,14 @@ python3 scripts/github_cli.py transition 12 --state in-review \
 - The comment comes from `--comment-file PATH` (preferred for multiline text) or
   `--comment TEXT`; an empty comment is an argument error.
 - `--state done` requires `--pr URL_OR_SHA`; the comment gains a
-  `Merged: <pr>` line. Moving between `done` and `obsolete` reopens the issue
-  and closes it with the new reason.
-- Backward moves need `--allow-backward`. Exit codes: `0` ok, `1` refused or
-  argument error, `2` missing credentials.
+  `Merged: <pr>` line (with no comment, the body is exactly `Merged: <pr>`).
+  Moving between `done` and `obsolete` reopens the issue and closes it with
+  the new reason.
+- `triage` is treated as `backlog`.
+- Backward moves need `--allow-backward`; leaving `done` or `obsolete` counts
+  as backward.
+- Exit codes: `0` ok; `1` argument error, issue not found, refused, or a failed
+  write; `2` missing credentials.
 - Lifecycle gates: move to `in-progress` at session start, to `in-review` once
   the code work is complete (rules below), to `blocked` when blocked, and to
   `done` only as the Done policy allows.
@@ -200,6 +204,7 @@ python3 scripts/github_cli.py transition 12 --state in-review \
   committed and pushed, tests for the touched surfaces green, finish comment
   posted, and the PR open when one was requested. Never apply `in-review` with
   unpushed work, failing checks, or tasks still in flight.
+
 When `Done policy` in `conductor/github.md` is `explicit` (default; a missing
 row counts as `explicit`):
 
