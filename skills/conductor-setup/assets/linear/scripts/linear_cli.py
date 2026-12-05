@@ -495,6 +495,13 @@ def cmd_transition(
     target_state = _find_named(states, target_name)
     need_state = False
     if target == "blocked" and label is not None:
+        if current in ("done", "obsolete"):
+            return stop(
+                "cannot block a closed issue in label mode; "
+                "move it to in-progress first",
+                False,
+                EXIT_HARD_FAILURE,
+            )
         plan["labels_add"] = [label["name"]]
     elif target == "blocked" and target_state is None:
         return stop(

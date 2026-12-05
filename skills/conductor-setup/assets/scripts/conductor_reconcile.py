@@ -742,7 +742,8 @@ def fetch_prs(workspace: Path, limit: int) -> list[dict]:
 
     Raises:
         FileNotFoundError: If ``gh`` is not installed.
-        ReconcileError: If ``gh`` fails.
+        GhFailure: If ``gh`` exits non-zero.
+        ReconcileError: If the output is not a list of objects.
     """
     data = run_gh(
         workspace,
@@ -757,7 +758,12 @@ def fetch_prs(workspace: Path, limit: int) -> list[dict]:
             "number,title,body,headRefName,mergedAt,url",
         ],
     )
-    return data or []
+    data = data or []
+    if not isinstance(data, list) or not all(
+        isinstance(item, dict) for item in data
+    ):
+        raise ReconcileError("gh pr list: unexpected output")
+    return data
 
 
 # --------------------------------------------------------------------------
