@@ -400,14 +400,15 @@ def test_derive_state(issue, expected) -> None:
 # --- execute ordering ---------------------------------------------------------
 
 
-def test_closed_to_other_closed_is_single_close(gh: FakeGh, capsys) -> None:
+def test_closed_to_other_closed_reopens_then_closes(gh: FakeGh, capsys) -> None:
     gh.issue = closed_issue()
     code, _, _ = run(
         capsys, "12", "--state", "obsolete", "--allow-backward", "--execute"
     )
     assert code == 0
     assert gh.writes == [
-        ["gh", "issue", "close", "12", "--reason", "not planned"]
+        ["gh", "issue", "reopen", "12"],
+        ["gh", "issue", "close", "12", "--reason", "not planned"],
     ]
 
 
@@ -429,7 +430,9 @@ def test_closed_to_backlog_only_reopens(gh: FakeGh, capsys) -> None:
     assert gh.writes == [["gh", "issue", "reopen", "12"]]
 
 
-def test_obsolete_to_done_single_close_then_comment(gh: FakeGh, capsys) -> None:
+def test_obsolete_to_done_reopens_closes_then_comments(
+    gh: FakeGh, capsys
+) -> None:
     gh.issue = closed_issue("NOT_PLANNED")
     code, _, _ = run(
         capsys,
@@ -442,15 +445,102 @@ def test_obsolete_to_done_single_close_then_comment(gh: FakeGh, capsys) -> None:
         "--execute",
     )
     assert code == 0
-    assert gh.writes[0] == [
-        "gh",
-        "issue",
-        "close",
-        "12",
-        "--reason",
-        "completed",
+    assert gh.writes[:2] == [
+        ["gh", "issue", "reopen", "12"],
+        ["gh", "issue", "close", "12", "--reason", "completed"],
     ]
-    assert [c[2] for c in gh.writes] == ["close", "comment"]
+    assert [c[2] for c in gh.writes] == ["reopen", "close", "comment"]
+
+
+# R2: label cleanup on a closed issue
+def test_labelled_closed_issue_write_order(gh: FakeGh, capsys) -> None:
+    gh.issue = {
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "labels": [{"name": "in-progress"}],
+    }
+    code, out, _ = run(
+        capsys,
+        "12",
+        "--state",
+        "obsolete",
+        "--allow-backward",
+        "--comment",
+        "x",
+        "--execute",
+    )
+    assert code == 0 and out["labels_remove"] == ["in-progress"]
+    assert gh.writes[:3] == [
+        ["gh", "issue", "reopen", "12"],
+        ["gh", "issue", "edit", "12", "--remove-label", "in-progress"],
+        ["gh", "issue", "close", "12", "--reason", "not planned"],
+    ]
+    assert [c[2] for c in gh.writes] == ["reopen", "edit", "close", "comment"]
+
+
+# R3: no-op and refusal carry empty label lists
+def test_noop_has_empty_label_lists(gh: FakeGh, capsys) -> None:
+    gh.issue = open_issue("in-progress", "blocked")
+    code, out, _ = run(capsys, "12", "--state", "blocked")
+    assert code == 0 and out["reason"] == "already in state"
+    assert out["labels_add"] == [] and out["labels_remove"] == []
+
+
+@pytest.mark.parametrize(
+    "state,labels,extra",
+    [
+        ("in-progress", ("in-review",), []),  # backward
+        ("done", ("in-review",), []),  # done requires --pr
+    ],
+)
+def test_refusal_has_empty_label_lists(
+    gh: FakeGh, capsys, state, labels, extra
+) -> None:
+    gh.issue = open_issue(*labels)
+    code, out, _ = run(capsys, "12", "--state", state, *extra)
+    assert code == 1 and out["allowed"] is False
+    assert out["labels_add"] == [] and out["labels_remove"] == []
+
+
+def test_missing_label_refusal_has_empty_label_lists(
+    gh: FakeGh, capsys
+) -> None:
+    gh.labels = []
+    gh.issue = open_issue("in-progress")
+    code, out, _ = run(capsys, "12", "--state", "in-review")
+    assert code == 1 and out["allowed"] is False
+    assert out["labels_add"] == [] and out["labels_remove"] == []
+
+
+# R5: empty or whitespace-only comment is an argument error
+@pytest.mark.parametrize("text", ["", "   ", "\n\t "])
+@pytest.mark.parametrize("state", ["in-progress", "obsolete"])
+def test_empty_comment_is_argument_error(
+    gh: FakeGh, capsys, text, state
+) -> None:
+    code, out, err = run(capsys, "12", "--state", state, "--comment", text)
+    assert code == 1 and out is None and err
+    assert gh.calls == []
+
+
+@pytest.mark.parametrize("text", ["", "  \n"])
+def test_empty_comment_file_is_argument_error(
+    gh: FakeGh, capsys, tmp_path, text
+) -> None:
+    f = tmp_path / "c.md"
+    f.write_text(text)
+    code, out, err = run(
+        capsys, "12", "--state", "in-progress", "--comment-file", str(f)
+    )
+    assert code == 1 and out is None and err
+    assert gh.calls == []
+
+
+def test_empty_comment_with_done_is_argument_error(gh: FakeGh, capsys) -> None:
+    code, out, _ = run(
+        capsys, "12", "--state", "done", "--pr", "u", "--comment", ""
+    )
+    assert code == 1 and out is None and gh.calls == []
 
 
 def test_done_edit_then_close_then_comment(gh: FakeGh, capsys) -> None:
@@ -546,7 +636,7 @@ def test_done_comment_body(gh: FakeGh, capsys) -> None:
 
 def test_done_without_comment_has_merged_line(gh: FakeGh, capsys) -> None:
     run(capsys, "12", "--state", "done", "--pr", "abc123", "--execute")
-    assert gh.comment_bodies == [b"\n\nMerged: abc123"]
+    assert gh.comment_bodies == [b"Merged: abc123"]
 
 
 def test_comment_without_state_change_still_posted(gh: FakeGh, capsys) -> None:
@@ -598,6 +688,17 @@ def test_close_failure_after_edit_is_partial(gh: FakeGh, capsys) -> None:
     gh.fail = {"issue close"}
     code, _, err = run(capsys, "12", "--state", "obsolete", "--execute")
     assert code == 1 and "close" in err and "partially applied" in err
+
+
+def test_close_failure_after_reopen_says_left_reopened(
+    gh: FakeGh, capsys
+) -> None:
+    gh.issue = closed_issue()
+    gh.fail = {"issue close"}
+    code, _, err = run(
+        capsys, "12", "--state", "obsolete", "--allow-backward", "--execute"
+    )
+    assert code == 1 and "close" in err and "left reopened" in err
 
 
 def test_reopen_failure_not_applied(gh: FakeGh, capsys) -> None:

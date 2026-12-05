@@ -319,6 +319,8 @@ def validate_args(args: argparse.Namespace) -> tuple[str, str | None]:
     if args.comment is not None and args.comment_file is not None:
         raise CliError("--comment and --comment-file are mutually exclusive")
     comment = read_comment(args)
+    if comment is not None and not comment.strip():
+        raise CliError("comment must not be empty or whitespace-only")
     if args.pr is not None and args.state != "done":
         raise CliError("--pr is only valid with --state done")
     if args.pr is not None and not args.pr.strip():
@@ -340,7 +342,9 @@ def build_comment(
         The body to post, or None when no comment will be posted.
     """
     if state == "done":
-        return (comment or "") + f"\n\nMerged: {pr}"
+        if comment is None:
+            return f"Merged: {pr}"
+        return comment + f"\n\nMerged: {pr}"
     return comment
 
 
@@ -399,7 +403,10 @@ def execute_plan(
             state change was applied.
     """
     steps: list[tuple[str, list[str]]] = []
-    if current in CLOSED_STATES and target not in CLOSED_STATES:
+    # `gh issue close` on a closed issue is a silent no-op, so any change
+    # away from a closed state reopens first (closed -> other closed too).
+    reopened = current in CLOSED_STATES
+    if reopened:
         steps.append(("reopen", ["issue", "reopen", number]))
     if plan["labels_add"] or plan["labels_remove"]:
         edit = ["issue", "edit", number]
@@ -416,8 +423,12 @@ def execute_plan(
         failure = _run_step(gh, argv)
         if failure is not None:
             applied = "partially applied" if index else "not applied"
+            note = ""
+            if reopened and name == "close":
+                note = "; the issue was left reopened"
             raise CliError(
-                f"step '{name}' failed ({failure}); state change {applied}"
+                f"step '{name}' failed ({failure}); "
+                f"state change {applied}{note}"
             )
 
     if plan["comment"] is None:
@@ -480,6 +491,8 @@ def transition(args: argparse.Namespace) -> int:
     }
 
     if current == target:
+        plan["labels_add"] = []
+        plan["labels_remove"] = []
         plan["reason"] = "already in state"
         _emit(plan)
         return EXIT_OK
@@ -493,6 +506,8 @@ def transition(args: argparse.Namespace) -> int:
         refusal = f"label '{target}' does not exist in the repository"
     if refusal is not None:
         plan["allowed"] = False
+        plan["labels_add"] = []
+        plan["labels_remove"] = []
         plan["reason"] = refusal
         _emit(plan)
         return EXIT_HARD_FAILURE
