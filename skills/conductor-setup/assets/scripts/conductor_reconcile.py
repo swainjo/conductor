@@ -32,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, NoReturn, Optional
 
 GRAPHQL_URL = "https://api.linear.app/graphql"
 ISSUE_LIMIT = 250
@@ -61,6 +61,8 @@ _OPEN_TASK_RE = re.compile(r"^\s*- \[( |~)\]")
 _CLOSE_WORD_RE = re.compile(r"\b(done|close|closed)\b", re.IGNORECASE)
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 _READ_ERRORS = (OSError, UnicodeDecodeError)
+# Fragment of gh's stderr when an issue does not exist (lowercase).
+_GH_NOT_FOUND = "could not resolve to an issue"
 
 _LINEAR_ISSUE_FIELDS = (
     "identifier title url updatedAt state { name type } "
@@ -130,20 +132,46 @@ def graphql(api_key: str, query: str, variables: Optional[dict] = None) -> dict:
         )
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                body = json.loads(resp.read().decode())
-            if body.get("errors"):
-                raise ReconcileError(json.dumps(body["errors"]))
-            return body["data"]
+                raw = resp.read().decode()
         except urllib.error.HTTPError as exc:
             if exc.code != 429 and exc.code < 500:
                 detail = exc.read().decode(errors="replace") if exc.fp else ""
                 raise ReconcileError(f"HTTP {exc.code}: {detail}") from exc
             last_exc = exc
-        except urllib.error.URLError as exc:
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last_exc = exc
+        else:
+            return _parse_graphql_body(raw)
         if attempt < _MAX_ATTEMPTS - 1:
             _sleep(_BACKOFF_SECONDS[attempt])
     raise ReconcileError(f"request failed after retries: {last_exc}")
+
+
+def _parse_graphql_body(raw: str) -> dict:
+    """Validates a GraphQL response body and returns its ``data``.
+
+    Args:
+        raw: The response text.
+
+    Returns:
+        The ``data`` object.
+
+    Raises:
+        ReconcileError: If the body is not JSON, reports errors, or has no
+            ``data`` object.
+    """
+    try:
+        body = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ReconcileError(f"invalid JSON from Linear: {exc}") from exc
+    if not isinstance(body, dict):
+        raise ReconcileError("unexpected response from Linear")
+    if body.get("errors"):
+        raise ReconcileError(json.dumps(body["errors"]))
+    data = body.get("data")
+    if not isinstance(data, dict):
+        raise ReconcileError("response from Linear has no data")
+    return data
 
 
 def run_gh(workspace: Path, args: list[str]) -> Any:
@@ -538,18 +566,21 @@ def linear_open_issues(api_key: str, team_id: str) -> list[dict]:
     )
     data = graphql(api_key, query, {"team": team_id, "first": ISSUE_LIMIT})
     issues = []
-    for node in data["issues"]["nodes"]:
-        label_nodes = (node.get("labels") or {}).get("nodes", [])
-        issues.append(
-            {
-                "key": node["identifier"].upper(),
-                "title": node.get("title", ""),
-                "url": node.get("url", ""),
-                "updatedAt": node.get("updatedAt"),
-                "state": linear_canonical(node.get("state") or {}),
-                "labels": [n["name"] for n in label_nodes],
-            }
-        )
+    try:
+        for node in data["issues"]["nodes"]:
+            label_nodes = (node.get("labels") or {}).get("nodes", [])
+            issues.append(
+                {
+                    "key": node["identifier"].upper(),
+                    "title": node.get("title", ""),
+                    "url": node.get("url", ""),
+                    "updatedAt": node.get("updatedAt"),
+                    "state": linear_canonical(node.get("state") or {}),
+                    "labels": [n["name"] for n in label_nodes],
+                }
+            )
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ReconcileError(f"unexpected issue list shape: {exc!r}") from exc
     return issues
 
 
@@ -580,11 +611,14 @@ def linear_lookup(api_key: str, identifier: str) -> Optional[dict]:
     node = data.get("issue")
     if not node:
         return None
-    return {
-        "title": node.get("title", ""),
-        "url": node.get("url", ""),
-        "state": linear_canonical(node.get("state") or {}),
-    }
+    try:
+        return {
+            "title": node.get("title", ""),
+            "url": node.get("url", ""),
+            "state": linear_canonical(node.get("state") or {}),
+        }
+    except (TypeError, AttributeError) as exc:
+        raise ReconcileError(f"unexpected issue shape: {exc!r}") from exc
 
 
 def github_state(labels: list[str]) -> str:
@@ -629,18 +663,21 @@ def github_open_issues(workspace: Path) -> list[dict]:
         ],
     )
     issues = []
-    for node in data or []:
-        labels = [label["name"] for label in node.get("labels", [])]
-        issues.append(
-            {
-                "key": str(node["number"]),
-                "title": node.get("title", ""),
-                "url": node.get("url", ""),
-                "updatedAt": node.get("updatedAt"),
-                "state": github_state(labels),
-                "labels": labels,
-            }
-        )
+    try:
+        for node in data or []:
+            labels = [label["name"] for label in node.get("labels", [])]
+            issues.append(
+                {
+                    "key": str(node["number"]),
+                    "title": node.get("title", ""),
+                    "url": node.get("url", ""),
+                    "updatedAt": node.get("updatedAt"),
+                    "state": github_state(labels),
+                    "labels": labels,
+                }
+            )
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ReconcileError(f"unexpected issue list shape: {exc!r}") from exc
     return issues
 
 
@@ -652,19 +689,23 @@ def github_lookup(workspace: Path, number: str) -> Optional[dict]:
         number: The issue number.
 
     Returns:
-        ``{title, url, state}``, or None when ``gh`` cannot find it.
+        ``{title, url, state}``, or None when the issue does not exist.
 
     Raises:
         FileNotFoundError: If ``gh`` is not installed.
+        ReconcileError: If ``gh`` fails for any reason other than the issue
+            not existing (for example network or authentication errors).
     """
     try:
         data = run_gh(
             workspace,
             ["issue", "view", number, "--json", "state,stateReason,title,url"],
         )
-    except ReconcileError:
-        return None
-    if not data:
+    except ReconcileError as exc:
+        if _GH_NOT_FOUND in str(exc).lower():
+            return None
+        raise
+    if not isinstance(data, dict):
         return None
     state = "backlog"
     if str(data.get("state", "")).upper() == "CLOSED":
@@ -883,8 +924,10 @@ def build_report(
         "prs_available": prs is not None,
     }
     buckets: dict[str, list[dict]] = {name: [] for name in _BUCKETS}
+    bucket_of: dict[str, str] = {}
     for issue in issues:
-        buckets[_bucket(backend, issue)].append(_item(backend, issue, index))
+        bucket_of[issue["key"]] = _bucket(backend, issue)
+        buckets[bucket_of[issue["key"]]].append(_item(backend, issue, index))
     for name in _BUCKETS:
         report[name.replace("-", "_")] = buckets[name]
 
@@ -900,7 +943,7 @@ def build_report(
     report["stale_in_progress"] = [
         _item(backend, i, index)
         for i in issues
-        if i["state"] == "in-progress"
+        if bucket_of[i["key"]] == "in-progress"
         and (_parse_time(i["updatedAt"]) or now) < cutoff
     ]
     report["in_progress_without_track"] = [
@@ -908,7 +951,7 @@ def build_report(
         for item in (
             _item(backend, i, index)
             for i in issues
-            if i["state"] in ("in-progress", "in-review")
+            if bucket_of[i["key"]] in ("in-progress", "in-review")
         )
         if item["track_id"] is None
     ]
@@ -1001,6 +1044,10 @@ def run(workspace: Path, limit: int, stale_days: int) -> dict:
             )
         except FileNotFoundError as exc:
             raise MissingCredentials("gh is not installed") from exc
+        except ReconcileError as exc:
+            if backend == "github":
+                raise MissingCredentials(str(exc)) from exc
+            raise
 
     return build_report(
         backend,
@@ -1014,6 +1061,52 @@ def run(workspace: Path, limit: int, stale_days: int) -> dict:
     )
 
 
+class _Parser(argparse.ArgumentParser):
+    """ArgumentParser whose usage errors exit 1, not 2 (2 is credentials)."""
+
+    def error(self, message: str) -> NoReturn:
+        """Prints usage and the message to stderr, then exits 1.
+
+        Args:
+            message: The argparse error message.
+        """
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_FAILURE, f"{self.prog}: error: {message}\n")
+
+
+def _int_at_least(minimum: int) -> Callable[[str], int]:
+    """Builds an argparse type that accepts integers >= ``minimum``.
+
+    Args:
+        minimum: The smallest accepted value.
+
+    Returns:
+        A converter for ``argparse``.
+    """
+
+    def convert(text: str) -> int:
+        """Converts and range-checks one argument value.
+
+        Args:
+            text: The raw argument.
+
+        Returns:
+            The integer value.
+
+        Raises:
+            argparse.ArgumentTypeError: If not an integer >= the minimum.
+        """
+        try:
+            value = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"not an integer: {text!r}")
+        if value < minimum:
+            raise argparse.ArgumentTypeError(f"must be >= {minimum}")
+        return value
+
+    return convert
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     """CLI entry point.
 
@@ -1023,19 +1116,26 @@ def main(argv: Optional[list[str]] = None) -> int:
     Returns:
         The process exit code.
     """
-    parser = argparse.ArgumentParser(
-        description="Read-only Conductor drift reconciler."
-    )
+    parser = _Parser(description="Read-only Conductor drift reconciler.")
     parser.add_argument(
         "--workspace", required=True, help="project root containing conductor/"
     )
     parser.add_argument(
-        "--limit", type=int, default=30, help="merged PRs to fetch (30)"
+        "--limit",
+        type=_int_at_least(1),
+        default=30,
+        help="merged PRs to fetch (30)",
     )
     parser.add_argument(
-        "--stale-days", type=int, default=14, help="in-progress staleness (14)"
+        "--stale-days",
+        type=_int_at_least(0),
+        default=14,
+        help="in-progress staleness (14)",
     )
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else EXIT_FAILURE
     try:
         report = run(Path(args.workspace), args.limit, args.stale_days)
     except MissingCredentials as exc:
