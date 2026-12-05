@@ -36,8 +36,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import pathlib
 import sys
-from pathlib import Path
 import time
 import urllib.error
 import urllib.request
@@ -287,33 +287,60 @@ def _is_backward(current: str | None, target: str) -> bool:
     return False
 
 
-def _team_workflow(
-    api_key: str, team_id: str
-) -> tuple[list[dict], list[dict]]:
-    """Fetch a team's workflow states and visible labels.
+def _team_states(api_key: str, team_id: str) -> list[dict]:
+    """Fetch a team's workflow states.
 
     Args:
         api_key: Linear API key.
         team_id: Linear team id.
 
     Returns:
-        A (states, labels) pair of node lists with `id` and `name`.
+        State nodes with `id`, `name` and `type`.
 
     Raises:
         LinearCliError: If the GraphQL request fails.
     """
     query = """
-    query TeamWorkflow($teamId: String!) {
+    query TeamStates($teamId: String!) {
       team(id: $teamId) {
-        states { nodes { id name type } }
-        labels { nodes { id name } }
+        states(first: 250) { nodes { id name type } }
       }
     }
     """
     team = graphql(api_key, query, {"teamId": team_id}).get("team") or {}
-    states = (team.get("states") or {}).get("nodes", [])
-    labels = (team.get("labels") or {}).get("nodes", [])
-    return states, labels
+    return (team.get("states") or {}).get("nodes", [])
+
+
+def _blocked_label(api_key: str, team_id: str) -> dict | None:
+    """Find the `Blocked` label visible to a team.
+
+    Looks at workspace labels and the team's own labels; a team label wins
+    over a workspace label. Labels of other teams are ignored.
+
+    Args:
+        api_key: Linear API key.
+        team_id: Linear team id of the issue.
+
+    Returns:
+        The label node (`id`, `name`), or None if there is none.
+
+    Raises:
+        LinearCliError: If the GraphQL request fails.
+    """
+    query = """
+    query BlockedLabel($name: String!) {
+      issueLabels(first: 250, filter: { name: { eqIgnoreCase: $name } }) {
+        nodes { id name team { id } }
+      }
+    }
+    """
+    data = graphql(api_key, query, {"name": _BLOCKED})
+    nodes = (data.get("issueLabels") or {}).get("nodes", [])
+    team_scoped = [
+        n for n in nodes if (n.get("team") or {}).get("id") == team_id
+    ]
+    workspace = [n for n in nodes if not n.get("team")]
+    return (team_scoped or workspace or [None])[0]
 
 
 def _find_named(nodes: list[dict], name: str) -> dict | None:
@@ -342,8 +369,9 @@ def _validate_transition_args(args: argparse.Namespace) -> str | None:
         The comment text from --comment or --comment-file, or None.
 
     Raises:
-        _ArgError: On conflicting or invalid options, or when the comment
-            file cannot be read or is not valid UTF-8.
+        _ArgError: On conflicting or invalid options, when the comment
+            file cannot be read or is not valid UTF-8, or when the comment
+            is empty or whitespace-only.
     """
     if args.comment is not None and args.comment_file is not None:
         raise _ArgError("--comment and --comment-file are mutually exclusive")
@@ -351,14 +379,17 @@ def _validate_transition_args(args: argparse.Namespace) -> str | None:
         raise _ArgError("--pr must not be empty")
     if args.pr is not None and args.state != "done":
         raise _ArgError("--pr is only valid with --state done")
+    comment = args.comment
     if args.comment_file is not None:
         try:
-            return Path(args.comment_file).read_bytes().decode("utf-8")
+            comment = pathlib.Path(args.comment_file).read_bytes().decode()
         except (OSError, UnicodeDecodeError) as exc:
             raise _ArgError(
                 f"cannot read comment file {args.comment_file}: {exc}"
             ) from exc
-    return args.comment
+    if comment is not None and not comment.strip():
+        raise _ArgError("comment must not be empty or whitespace-only")
+    return comment
 
 
 def _step_failure(step: str, detail: str, state_applied: bool) -> str:
@@ -403,15 +434,14 @@ def cmd_transition(
     target_name = CANONICAL_TO_LINEAR[target]
     issue = _issue_by_identifier(api_key, args.issue)
     state = issue.get("state") or {}
-    states, team_labels = _team_workflow(api_key, issue["team"]["id"])
+    team_id = issue["team"]["id"]
+    states = _team_states(api_key, team_id)
     issue_labels = (issue.get("labels") or {}).get("nodes", [])
 
     # Label mode: no Blocked workflow state, but a Blocked label is visible.
-    label = (
-        None
-        if _find_named(states, _BLOCKED)
-        else _find_named(team_labels, _BLOCKED)
-    )
+    label = None
+    if _find_named(states, _BLOCKED) is None:
+        label = _blocked_label(api_key, team_id)
     issue_label = _find_named(issue_labels, _BLOCKED)
 
     if state.get("type") == "completed":
@@ -437,6 +467,8 @@ def cmd_transition(
         "allowed": True,
         "reason": "",
     }
+    if target == "blocked" and label is not None:
+        plan["mapped_status"] = state.get("name")
 
     def stop(reason: str, allowed: bool, code: int) -> tuple[dict, int]:
         """Print the plan with a reason and return it with the exit code.
@@ -463,7 +495,6 @@ def cmd_transition(
     target_state = _find_named(states, target_name)
     need_state = False
     if target == "blocked" and label is not None:
-        plan["mapped_status"] = state.get("name")
         plan["labels_add"] = [label["name"]]
     elif target == "blocked" and target_state is None:
         return stop(
@@ -617,8 +648,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point: dispatch `transition`, else the original verbs."""
-    raw =sys.argv[1:] if argv is None else argv
+    """Entry point: dispatch `transition`, else the original verbs.
+
+    Args:
+        argv: Command-line arguments; defaults to `sys.argv[1:]`.
+
+    Returns:
+        The process exit code.
+    """
+    raw = sys.argv[1:] if argv is None else argv
     if raw and raw[0] == "transition":
         return _main_transition(raw[1:])
     args = build_parser().parse_args(argv)

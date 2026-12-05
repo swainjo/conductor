@@ -219,13 +219,26 @@ class FakeLinear:
         states=None,
         labels=(),
         team_labels=(),
+        workspace_labels=(),
+        other_team_labels=(),
         fail=None,
         missing=False,
     ):
         self.state, self.state_type = state, state_type
         self.states = _STATES if states is None else states
         self.labels = [{"id": f"il-{n}", "name": n} for n in labels]
-        self.team_labels = [{"id": f"tl-{n}", "name": n} for n in team_labels]
+        self.team_labels = [
+            {"id": f"tl-{n}", "name": n, "team": {"id": "team-1"}}
+            for n in team_labels
+        ]
+        self.workspace_labels = [
+            {"id": f"wl-{n}", "name": n, "team": None}
+            for n in workspace_labels
+        ]
+        self.other_team_labels = [
+            {"id": f"ot-{n}", "name": n, "team": {"id": "team-2"}}
+            for n in other_team_labels
+        ]
         self.fail = fail
         self.missing = missing
         self.requests: list[tuple[str, dict]] = []
@@ -264,13 +277,18 @@ class FakeLinear:
                 }
             )
             data = {"issue": issue}
-        elif "query TeamWorkflow" in q:
-            data = {
-                "team": {
-                    "states": {"nodes": self.states},
-                    "labels": {"nodes": self.team_labels},
-                }
-            }
+        elif "query TeamStates" in q:
+            data = {"team": {"states": {"nodes": self.states}}}
+        elif "query BlockedLabel" in q:
+            want = v["name"].lower()
+            nodes = [
+                n
+                for n in self.team_labels
+                + self.workspace_labels
+                + self.other_team_labels
+                if n["name"].lower() == want
+            ]
+            data = {"issueLabels": {"nodes": nodes}}
         else:
             key = q.split("{")[1].split("(")[0].strip()
             data = {key: {"success": self.fail != key}}
@@ -349,6 +367,9 @@ class TestTransitionArgErrors:
             ["CON-1", "--state", "in-review", "--pr", "http://x"],
             ["CON-1", "--state", "done", "--pr", ""],
             ["CON-1", "--state", "done", "--pr", "  "],
+            ["CON-1", "--state", "backlog", "--comment", ""],
+            ["CON-1", "--state", "backlog", "--comment", " \n\t"],
+            ["CON-1", "--state", "done", "--pr", "p", "--comment", ""],
         ],
     )
     def test_exit_1_no_json_no_network(self, argv, capsys):
@@ -374,6 +395,18 @@ class TestTransitionArgErrors:
         assert code == 1 and out == ""
         assert "cannot read comment file" in err
         assert "Traceback" not in err
+        assert fake.requests == []
+
+    @pytest.mark.parametrize("content", [b"", b" \n\t\n"])
+    def test_blank_comment_file(self, content, tmp_path, capsys):
+        f = tmp_path / "c.md"
+        f.write_bytes(content)
+        fake = FakeLinear()
+        for state in ("backlog", "in-progress"):
+            argv = ["CON-1", "--state", state, "--comment-file", str(f)]
+            code, out, err = _run(fake, argv, capsys, key="")
+            assert code == 1 and out == ""
+            assert "empty" in err
         assert fake.requests == []
 
     def test_help_still_exits_0(self):
@@ -461,15 +494,6 @@ class TestTransitionChecks:
         assert _plan(out)["comment"] == "Merged: abc123"
         body = fake.mutation_vars("commentCreate")["body"]
         assert body == "Merged: abc123"
-
-    def test_done_with_empty_comment_keeps_separator(self, capsys):
-        fake = FakeLinear(state="In Review", state_type="started")
-        argv = ["CON-1", "--state", "done", "--pr", "p", "--comment", ""]
-        argv.append("--execute")
-        _, out, _ = _run(fake, argv, capsys)
-        assert _plan(out)["comment"] == "\n\nMerged: p"
-        body = fake.mutation_vars("commentCreate")["body"]
-        assert body == "\n\nMerged: p"
 
     def test_done_with_comment_file_appends_merged(self, tmp_path, capsys):
         f = tmp_path / "c.md"
@@ -703,6 +727,100 @@ class TestTransitionLabelMode:
     @staticmethod
     def _states():
         return [s for s in _STATES if s["name"] != "Blocked"]
+
+    def test_workspace_label_enables_label_mode(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            workspace_labels=["Blocked"],
+        )
+        code, out, _ = _run(
+            fake, ["CON-1", "--state", "blocked", "--execute"], capsys
+        )
+        plan = _plan(out)
+        assert code == 0 and plan["labels_add"] == ["Blocked"]
+        assert fake.mutation_vars("issueAddLabel")["labelId"] == "wl-Blocked"
+
+    def test_workspace_label_from_and_leave(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            labels=["Blocked"],
+            workspace_labels=["Blocked"],
+        )
+        argv = ["CON-1", "--state", "in-review", "--execute"]
+        code, out, _ = _run(fake, argv, capsys)
+        plan = _plan(out)
+        assert code == 0 and plan["from"] == "blocked"
+        assert plan["labels_remove"] == ["Blocked"]
+        assert fake.mutations() == ["issueUpdate", "issueRemoveLabel"]
+
+    def test_team_label_preferred_over_workspace(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            team_labels=["Blocked"],
+            workspace_labels=["Blocked"],
+        )
+        _run(fake, ["CON-1", "--state", "blocked", "--execute"], capsys)
+        assert fake.mutation_vars("issueAddLabel")["labelId"] == "tl-Blocked"
+
+    def test_other_team_label_ignored(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            other_team_labels=["Blocked"],
+        )
+        code, out, _ = _run(
+            fake, ["CON-1", "--state", "blocked", "--execute"], capsys
+        )
+        plan = _plan(out)
+        assert code == 1 and plan["allowed"] is False
+        assert fake.mutations() == []
+
+    def test_label_lookup_is_top_level_query(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            workspace_labels=["Blocked"],
+        )
+        _run(fake, ["CON-1", "--state", "blocked"], capsys)
+        queries = [q for q, _ in fake.requests if "BlockedLabel" in q]
+        assert len(queries) == 1
+        assert "issueLabels(" in queries[0] and "eqIgnoreCase" in queries[0]
+        assert "first: 250" in queries[0]
+        states_q = next(q for q, _ in fake.requests if "TeamStates" in q)
+        assert "first: 250" in states_q
+
+    def test_blocked_noop_reports_current_state_name(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            labels=["Blocked"],
+            team_labels=["Blocked"],
+        )
+        code, out, _ = _run(fake, ["CON-1", "--state", "blocked"], capsys)
+        plan = _plan(out)
+        assert code == 0 and plan["reason"] == "already in state"
+        assert plan["mapped_status"] == "In Progress"
+
+    def test_blocked_refusal_reports_current_state_name(self, capsys):
+        fake = FakeLinear(
+            state="Done",
+            state_type="completed",
+            states=self._states(),
+            team_labels=["Blocked"],
+        )
+        _, out, _ = _run(fake, ["CON-1", "--state", "blocked"], capsys)
+        plan = _plan(out)
+        assert plan["reason"] == "backward transition"
+        assert plan["mapped_status"] == "Done"
 
     def test_to_blocked_adds_label_no_state_change(self, capsys):
         fake = FakeLinear(
