@@ -401,6 +401,7 @@ def test_derive_state(issue, expected) -> None:
 
 
 def test_closed_to_other_closed_reopens_then_closes(gh: FakeGh, capsys) -> None:
+    """Closed -> other closed state reopens, then closes."""
     gh.issue = closed_issue()
     code, _, _ = run(
         capsys, "12", "--state", "obsolete", "--allow-backward", "--execute"
@@ -433,6 +434,7 @@ def test_closed_to_backlog_only_reopens(gh: FakeGh, capsys) -> None:
 def test_obsolete_to_done_reopens_closes_then_comments(
     gh: FakeGh, capsys
 ) -> None:
+    """Obsolete -> done runs reopen, close, then the comment."""
     gh.issue = closed_issue("NOT_PLANNED")
     code, _, _ = run(
         capsys,
@@ -454,6 +456,7 @@ def test_obsolete_to_done_reopens_closes_then_comments(
 
 # R2: label cleanup on a closed issue
 def test_labelled_closed_issue_write_order(gh: FakeGh, capsys) -> None:
+    """A labelled closed issue is reopened, edited, closed, commented."""
     gh.issue = {
         "state": "CLOSED",
         "stateReason": "COMPLETED",
@@ -480,6 +483,7 @@ def test_labelled_closed_issue_write_order(gh: FakeGh, capsys) -> None:
 
 # R3: no-op and refusal carry empty label lists
 def test_noop_has_empty_label_lists(gh: FakeGh, capsys) -> None:
+    """A no-op plan reports empty label lists."""
     gh.issue = open_issue("in-progress", "blocked")
     code, out, _ = run(capsys, "12", "--state", "blocked")
     assert code == 0 and out["reason"] == "already in state"
@@ -496,6 +500,7 @@ def test_noop_has_empty_label_lists(gh: FakeGh, capsys) -> None:
 def test_refusal_has_empty_label_lists(
     gh: FakeGh, capsys, state, labels, extra
 ) -> None:
+    """A refused plan reports empty label lists."""
     gh.issue = open_issue(*labels)
     code, out, _ = run(capsys, "12", "--state", state, *extra)
     assert code == 1 and out["allowed"] is False
@@ -505,6 +510,7 @@ def test_refusal_has_empty_label_lists(
 def test_missing_label_refusal_has_empty_label_lists(
     gh: FakeGh, capsys
 ) -> None:
+    """A missing-label refusal reports empty label lists."""
     gh.labels = []
     gh.issue = open_issue("in-progress")
     code, out, _ = run(capsys, "12", "--state", "in-review")
@@ -518,6 +524,7 @@ def test_missing_label_refusal_has_empty_label_lists(
 def test_empty_comment_is_argument_error(
     gh: FakeGh, capsys, text, state
 ) -> None:
+    """An empty or whitespace --comment is an argument error."""
     code, out, err = run(capsys, "12", "--state", state, "--comment", text)
     assert code == 1 and out is None and err
     assert gh.calls == []
@@ -527,6 +534,7 @@ def test_empty_comment_is_argument_error(
 def test_empty_comment_file_is_argument_error(
     gh: FakeGh, capsys, tmp_path, text
 ) -> None:
+    """An empty or whitespace --comment-file is an argument error."""
     f = tmp_path / "c.md"
     f.write_text(text)
     code, out, err = run(
@@ -537,6 +545,7 @@ def test_empty_comment_file_is_argument_error(
 
 
 def test_empty_comment_with_done_is_argument_error(gh: FakeGh, capsys) -> None:
+    """An empty --comment is rejected even with --state done."""
     code, out, _ = run(
         capsys, "12", "--state", "done", "--pr", "u", "--comment", ""
     )
@@ -635,6 +644,7 @@ def test_done_comment_body(gh: FakeGh, capsys) -> None:
 
 
 def test_done_without_comment_has_merged_line(gh: FakeGh, capsys) -> None:
+    """Done without a comment posts exactly the Merged line."""
     run(capsys, "12", "--state", "done", "--pr", "abc123", "--execute")
     assert gh.comment_bodies == [b"Merged: abc123"]
 
@@ -693,12 +703,40 @@ def test_close_failure_after_edit_is_partial(gh: FakeGh, capsys) -> None:
 def test_close_failure_after_reopen_says_left_reopened(
     gh: FakeGh, capsys
 ) -> None:
+    """A failed close after a reopen says the issue was left reopened."""
     gh.issue = closed_issue()
     gh.fail = {"issue close"}
     code, _, err = run(
         capsys, "12", "--state", "obsolete", "--allow-backward", "--execute"
     )
     assert code == 1 and "close" in err and "left reopened" in err
+
+
+def test_edit_failure_after_reopen_says_left_reopened(
+    gh: FakeGh, capsys
+) -> None:
+    """A failed label edit after a reopen says the issue was left reopened."""
+    gh.issue = {
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "labels": [{"name": "in-progress"}],
+    }
+    gh.fail = {"issue edit"}
+    code, _, err = run(
+        capsys, "12", "--state", "obsolete", "--allow-backward", "--execute"
+    )
+    assert code == 1 and "left reopened" in err
+    assert [c[2] for c in gh.writes] == ["reopen", "edit"]
+
+
+def test_reopen_failure_has_no_left_reopened_note(gh: FakeGh, capsys) -> None:
+    """A failed reopen does not claim the issue was left reopened."""
+    gh.issue = closed_issue()
+    gh.fail = {"issue reopen"}
+    code, _, err = run(
+        capsys, "12", "--state", "obsolete", "--allow-backward", "--execute"
+    )
+    assert code == 1 and "left reopened" not in err
 
 
 def test_reopen_failure_not_applied(gh: FakeGh, capsys) -> None:

@@ -424,7 +424,7 @@ def execute_plan(
         if failure is not None:
             applied = "partially applied" if index else "not applied"
             note = ""
-            if reopened and name == "close":
+            if reopened and index > 0 and target in CLOSED_STATES:
                 note = "; the issue was left reopened"
             raise CliError(
                 f"step '{name}' failed ({failure}); "
