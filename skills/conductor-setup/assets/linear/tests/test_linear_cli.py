@@ -944,6 +944,63 @@ class TestTransitionLabelMode:
         )
         assert _plan(out)["from"] == "done"
 
+    @pytest.mark.parametrize(
+        "name,stype,current",
+        [("Done", "completed", "done"), ("Canceled", "canceled", "obsolete")],
+    )
+    def test_closed_to_blocked_refused_with_allow_backward(
+        self, capsys, name, stype, current
+    ):
+        fake = FakeLinear(
+            state=name,
+            state_type=stype,
+            states=self._states(),
+            team_labels=["Blocked"],
+        )
+        argv = [
+            "CON-1",
+            "--state",
+            "blocked",
+            "--allow-backward",
+            "--execute",
+            "--comment",
+            "x",
+        ]
+        code, out, _ = _run(fake, argv, capsys)
+        plan = _plan(out)
+        assert code == 1 and plan["allowed"] is False
+        assert plan["from"] == current
+        assert plan["reason"] == (
+            "cannot block a closed issue in label mode; "
+            "move it to in-progress first"
+        )
+        assert plan["labels_add"] == [] and plan["labels_remove"] == []
+        assert plan["comment"] is None
+        assert fake.mutations() == []
+
+    @pytest.mark.parametrize(
+        "name,stype", [("Done", "completed"), ("Canceled", "canceled")]
+    )
+    def test_closed_to_blocked_without_allow_backward_still_backward(
+        self, capsys, name, stype
+    ):
+        fake = FakeLinear(
+            state=name,
+            state_type=stype,
+            states=self._states(),
+            team_labels=["Blocked"],
+        )
+        code, out, _ = _run(fake, ["CON-1", "--state", "blocked"], capsys)
+        plan = _plan(out)
+        assert code == 1 and plan["reason"] == "backward transition"
+        assert fake.mutations() == []
+
+    def test_closed_to_blocked_with_blocked_state_unaffected(self, capsys):
+        fake = FakeLinear(state="Done", state_type="completed")
+        argv = ["CON-1", "--state", "blocked", "--allow-backward"]
+        code, out, _ = _run(fake, argv, capsys)
+        assert code == 0 and _plan(out)["allowed"] is True
+
     def test_label_failure_reports_step(self, capsys):
         fake = FakeLinear(
             state="In Progress",
