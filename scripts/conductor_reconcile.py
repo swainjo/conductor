@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import http.client
 import json
 import os
 import re
@@ -72,6 +73,10 @@ _LINEAR_ISSUE_FIELDS = (
 
 class ReconcileError(RuntimeError):
     """A hard failure that surfaces as exit 1."""
+
+
+class GhFailure(ReconcileError):
+    """``gh`` exited non-zero (not installed is FileNotFoundError)."""
 
 
 class MissingCredentials(RuntimeError):
@@ -132,13 +137,18 @@ def graphql(api_key: str, query: str, variables: Optional[dict] = None) -> dict:
         )
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                raw = resp.read().decode()
+                raw = resp.read()
         except urllib.error.HTTPError as exc:
             if exc.code != 429 and exc.code < 500:
                 detail = exc.read().decode(errors="replace") if exc.fp else ""
                 raise ReconcileError(f"HTTP {exc.code}: {detail}") from exc
             last_exc = exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            OSError,
+            http.client.HTTPException,
+        ) as exc:
             last_exc = exc
         else:
             return _parse_graphql_body(raw)
@@ -147,11 +157,11 @@ def graphql(api_key: str, query: str, variables: Optional[dict] = None) -> dict:
     raise ReconcileError(f"request failed after retries: {last_exc}")
 
 
-def _parse_graphql_body(raw: str) -> dict:
+def _parse_graphql_body(raw: bytes) -> dict:
     """Validates a GraphQL response body and returns its ``data``.
 
     Args:
-        raw: The response text.
+        raw: The raw response bytes.
 
     Returns:
         The ``data`` object.
@@ -161,7 +171,7 @@ def _parse_graphql_body(raw: str) -> dict:
             ``data`` object.
     """
     try:
-        body = json.loads(raw)
+        body = json.loads(raw.decode())
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise ReconcileError(f"invalid JSON from Linear: {exc}") from exc
     if not isinstance(body, dict):
@@ -186,7 +196,8 @@ def run_gh(workspace: Path, args: list[str]) -> Any:
 
     Raises:
         FileNotFoundError: If ``gh`` is not installed.
-        ReconcileError: If ``gh`` exits non-zero or prints invalid JSON.
+        GhFailure: If ``gh`` exits non-zero.
+        ReconcileError: If ``gh`` prints invalid JSON.
     """
     proc = subprocess.run(
         ["gh", *args],
@@ -197,7 +208,7 @@ def run_gh(workspace: Path, args: list[str]) -> Any:
     )
     name = " ".join(args[:2])
     if proc.returncode != 0:
-        raise ReconcileError(f"gh {name} failed: {proc.stderr.strip()}")
+        raise GhFailure(f"gh {name} failed: {proc.stderr.strip()}")
     try:
         return json.loads(proc.stdout or "null")
     except json.JSONDecodeError as exc:
@@ -693,20 +704,21 @@ def github_lookup(workspace: Path, number: str) -> Optional[dict]:
 
     Raises:
         FileNotFoundError: If ``gh`` is not installed.
-        ReconcileError: If ``gh`` fails for any reason other than the issue
-            not existing (for example network or authentication errors).
+        GhFailure: If ``gh`` fails for any reason other than the issue not
+            existing (for example network or authentication errors).
+        ReconcileError: If ``gh`` output is not a JSON object.
     """
     try:
         data = run_gh(
             workspace,
             ["issue", "view", number, "--json", "state,stateReason,title,url"],
         )
-    except ReconcileError as exc:
+    except GhFailure as exc:
         if _GH_NOT_FOUND in str(exc).lower():
             return None
         raise
     if not isinstance(data, dict):
-        return None
+        raise ReconcileError("gh issue view: unexpected output")
     state = "backlog"
     if str(data.get("state", "")).upper() == "CLOSED":
         reason = str(data.get("stateReason", "")).upper()
@@ -1012,17 +1024,19 @@ def run(workspace: Path, limit: int, stale_days: int) -> dict:
         )
     except FileNotFoundError as exc:
         raise MissingCredentials("gh is not installed") from exc
-    except ReconcileError as exc:
-        if backend == "github":
-            raise MissingCredentials(str(exc)) from exc
-        raise
+    except GhFailure as exc:
+        raise MissingCredentials(str(exc)) from exc
 
     prs: Optional[list[dict]]
     try:
         prs = fetch_prs(workspace, limit)
-    except (FileNotFoundError, ReconcileError) as exc:
+    except (FileNotFoundError, GhFailure) as exc:
         if backend == "github":
             raise MissingCredentials(f"gh pr list failed: {exc}") from exc
+        prs = None
+    except ReconcileError:
+        if backend == "github":
+            raise
         prs = None
 
     index = TrackIndex(
@@ -1044,10 +1058,8 @@ def run(workspace: Path, limit: int, stale_days: int) -> dict:
             )
         except FileNotFoundError as exc:
             raise MissingCredentials("gh is not installed") from exc
-        except ReconcileError as exc:
-            if backend == "github":
-                raise MissingCredentials(str(exc)) from exc
-            raise
+        except GhFailure as exc:
+            raise MissingCredentials(str(exc)) from exc
 
     return build_report(
         backend,
@@ -1098,8 +1110,10 @@ def _int_at_least(minimum: int) -> Callable[[str], int]:
         """
         try:
             value = int(text)
-        except ValueError:
-            raise argparse.ArgumentTypeError(f"not an integer: {text!r}")
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(
+                f"not an integer: {text!r}"
+            ) from exc
         if value < minimum:
             raise argparse.ArgumentTypeError(f"must be >= {minimum}")
         return value
