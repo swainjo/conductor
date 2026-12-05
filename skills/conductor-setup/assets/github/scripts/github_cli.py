@@ -64,22 +64,38 @@ class CliError(RuntimeError):
     """A failure that maps to a specific exit code and stderr message."""
 
     def __init__(self, message: str, code: int = EXIT_HARD_FAILURE) -> None:
+        """Create the error.
+
+        Args:
+            message: Text for stderr.
+            code: Process exit code to return.
+        """
         super().__init__(message)
         self.code = code
 
 
 class _Parser(argparse.ArgumentParser):
-    """ArgumentParser whose usage errors exit 1 (2 is reserved for credentials)."""
+    """ArgumentParser whose usage errors exit 1, not 2 (2 is credentials)."""
 
     def error(self, message: str) -> NoReturn:
+        """Print usage and the message to stderr, then exit 1.
+
+        Args:
+            message: The argparse error message.
+        """
         self.print_usage(sys.stderr)
         self.exit(EXIT_HARD_FAILURE, f"{self.prog}: error: {message}\n")
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser."""
+    """Build the argument parser.
+
+    Returns:
+        The configured parser with the `transition` subcommand.
+    """
     parser = _Parser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(
         dest="verb", required=True, parser_class=_Parser
@@ -88,7 +104,9 @@ def build_parser() -> argparse.ArgumentParser:
     tr.add_argument("issue", help="12, #12 or owner/repo#12")
     tr.add_argument("--state", required=True, help="|".join(STATES))
     tr.add_argument("--comment", help="comment body")
-    tr.add_argument("--comment-file", help="read the comment body from this file")
+    tr.add_argument(
+        "--comment-file", help="read the comment body from this file"
+    )
     tr.add_argument("--pr", help="PR URL or commit SHA (done only)")
     tr.add_argument("--allow-backward", action="store_true")
     tr.add_argument("--execute", action="store_true")
@@ -97,6 +115,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def parse_issue(ref: str) -> tuple[str | None, str]:
     """Split an issue reference into (repo or None, number string).
+
+    Args:
+        ref: The issue reference as given on the command line.
+
+    Returns:
+        A tuple of the `owner/repo` string (or None) and the number.
 
     Raises:
         CliError: the reference is not `12`, `#12` or `owner/repo#12`.
@@ -110,7 +134,14 @@ def parse_issue(ref: str) -> tuple[str | None, str]:
 
 
 def derive_state(issue: dict[str, Any]) -> str:
-    """Map `gh issue view` JSON to a canonical state (never `triage`)."""
+    """Map `gh issue view` JSON to a canonical state (never `triage`).
+
+    Args:
+        issue: Parsed `gh issue view --json state,stateReason,labels` output.
+
+    Returns:
+        The canonical state name.
+    """
     if str(issue.get("state", "")).upper() == "CLOSED":
         reason = str(issue.get("stateReason") or "").upper()
         return "done" if reason == "COMPLETED" else "obsolete"
@@ -122,7 +153,15 @@ def derive_state(issue: dict[str, Any]) -> str:
 
 
 def is_backward(current: str, target: str) -> bool:
-    """True when moving from `current` to `target` counts as backward."""
+    """Say whether moving from `current` to `target` is backward.
+
+    Args:
+        current: The issue's canonical state now.
+        target: The requested canonical state.
+
+    Returns:
+        True when the transition counts as backward.
+    """
     if current in CLOSED_STATES:
         return True
     if current in FORWARD_ORDER and target in FORWARD_ORDER:
@@ -131,13 +170,29 @@ def is_backward(current: str, target: str) -> bool:
 
 
 class Gh:
-    """Runs `gh` commands, adding `--repo` when a repo was given."""
+    """Runs `gh` commands, adding `--repo` when a repo was given.
+
+    Attributes:
+        repo: `owner/repo` to pass as `--repo`, or None for the current repo.
+    """
 
     def __init__(self, repo: str | None) -> None:
+        """Store the optional `owner/repo`.
+
+        Args:
+            repo: `owner/repo`, or None to use the current directory's repo.
+        """
         self.repo = repo
 
     def run(self, args: list[str]) -> subprocess.CompletedProcess:
-        """Run `gh <args> [--repo R]`, capturing text output."""
+        """Run `gh <args> [--repo R]`, capturing text output.
+
+        Args:
+            args: The `gh` arguments after the program name.
+
+        Returns:
+            The completed process (non-zero exit codes are not raised).
+        """
         argv = ["gh", *args]
         if self.repo:
             argv += ["--repo", self.repo]
@@ -145,14 +200,21 @@ class Gh:
 
 
 def check_credentials() -> None:
-    """Raise an exit-2 error when `gh` is missing or unauthenticated."""
+    """Check that `gh` is installed and authenticated.
+
+    Raises:
+        CliError: With exit code 2 when `gh` is missing or not logged in.
+    """
     if shutil.which("gh") is None:
         raise CliError(
             "gh is not installed (https://cli.github.com)", EXIT_NO_CREDENTIALS
         )
     try:
         proc = subprocess.run(
-            ["gh", "auth", "status"], capture_output=True, text=True, check=False
+            ["gh", "auth", "status"],
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError as exc:
         raise CliError(f"cannot run gh: {exc}", EXIT_NO_CREDENTIALS) from exc
@@ -163,8 +225,21 @@ def check_credentials() -> None:
 
 
 def read_issue(gh: Gh, number: str) -> dict[str, Any]:
-    """Read the issue; any failure (including not found) is a hard failure."""
-    proc = gh.run(["issue", "view", number, "--json", "state,stateReason,labels"])
+    """Read the issue; any failure (including not found) is a hard failure.
+
+    Args:
+        gh: The `gh` runner.
+        number: The issue number.
+
+    Returns:
+        The parsed `gh issue view` JSON object.
+
+    Raises:
+        CliError: The issue cannot be read or the output is not a JSON object.
+    """
+    proc = gh.run(
+        ["issue", "view", number, "--json", "state,stateReason,labels"]
+    )
     if proc.returncode != 0:
         raise CliError(
             f"issue {number} not found or unreadable: {proc.stderr.strip()}"
@@ -179,7 +254,18 @@ def read_issue(gh: Gh, number: str) -> dict[str, Any]:
 
 
 def label_exists(gh: Gh, name: str) -> bool:
-    """Whether `name` exists exactly (case-sensitive) in the repo's labels."""
+    """Say whether `name` exists exactly (case-sensitive) in the repo.
+
+    Args:
+        gh: The `gh` runner.
+        name: The label name to look for.
+
+    Returns:
+        True when the label exists.
+
+    Raises:
+        CliError: The label list cannot be read or parsed.
+    """
     proc = gh.run(["label", "list", "--limit", "1000", "--json", "name"])
     if proc.returncode != 0:
         raise CliError(f"cannot list labels: {proc.stderr.strip()}")
@@ -190,7 +276,18 @@ def label_exists(gh: Gh, name: str) -> bool:
 
 
 def read_comment(args: argparse.Namespace) -> str | None:
-    """Return the user-supplied comment text, or None if none was given."""
+    """Return the user-supplied comment text, or None if none was given.
+
+    Args:
+        args: Parsed arguments.
+
+    Returns:
+        The `--comment` text, the exact UTF-8 content of `--comment-file`,
+        or None.
+
+    Raises:
+        CliError: The comment file is unreadable or not valid UTF-8.
+    """
     if args.comment_file is not None:
         try:
             with open(args.comment_file, "rb") as handle:
@@ -203,10 +300,21 @@ def read_comment(args: argparse.Namespace) -> str | None:
 
 
 def validate_args(args: argparse.Namespace) -> tuple[str, str | None]:
-    """Check 1. Returns (target state, comment text or None)."""
+    """Run check 1 (argument errors).
+
+    Args:
+        args: Parsed arguments.
+
+    Returns:
+        A tuple of the requested state and the comment text (or None).
+
+    Raises:
+        CliError: Any check-1 argument error.
+    """
     if args.state not in STATES:
         raise CliError(
-            f"unknown --state {args.state!r}; expected one of {', '.join(STATES)}"
+            f"unknown --state {args.state!r}; "
+            f"expected one of {', '.join(STATES)}"
         )
     if args.comment is not None and args.comment_file is not None:
         raise CliError("--comment and --comment-file are mutually exclusive")
@@ -218,8 +326,19 @@ def validate_args(args: argparse.Namespace) -> tuple[str, str | None]:
     return args.state, comment
 
 
-def build_comment(state: str, comment: str | None, pr: str | None) -> str | None:
-    """Final comment body per the spec, or None."""
+def build_comment(
+    state: str, comment: str | None, pr: str | None
+) -> str | None:
+    """Compute the final comment body.
+
+    Args:
+        state: The target state.
+        comment: The user-supplied comment text, or None.
+        pr: The `--pr` value, or None.
+
+    Returns:
+        The body to post, or None when no comment will be posted.
+    """
     if state == "done":
         return (comment or "") + f"\n\nMerged: {pr}"
     return comment
@@ -228,7 +347,15 @@ def build_comment(state: str, comment: str | None, pr: str | None) -> str | None
 def plan_labels(
     current: dict[str, Any], target: str
 ) -> tuple[list[str], list[str]]:
-    """Return (labels_add, labels_remove) for a target state."""
+    """Compute the label changes for a target state.
+
+    Args:
+        current: Parsed `gh issue view` JSON.
+        target: The target canonical state.
+
+    Returns:
+        A tuple of (labels_add, labels_remove).
+    """
     have = {label.get("name") for label in current.get("labels") or []}
     own = target if target in STATUS_LABELS else None
     remove = [name for name in STATUS_LABELS if name in have and name != own]
@@ -237,7 +364,15 @@ def plan_labels(
 
 
 def _run_step(gh: Gh, argv: list[str]) -> str | None:
-    """Run one write call. Returns None on success, else a failure message."""
+    """Run one write call.
+
+    Args:
+        gh: The `gh` runner.
+        argv: The `gh` arguments after the program name.
+
+    Returns:
+        None on success, else a failure message.
+    """
     try:
         proc = gh.run(argv)
     except OSError as exc:
@@ -251,6 +386,13 @@ def execute_plan(
     gh: Gh, number: str, plan: dict[str, Any], current: str, target: str
 ) -> None:
     """Apply the plan: reopen, edit, close, then comment.
+
+    Args:
+        gh: The `gh` runner.
+        number: The issue number.
+        plan: The plan dictionary (labels and comment are read from it).
+        current: The issue's canonical state before the change.
+        target: The target canonical state.
 
     Raises:
         CliError: a step failed; the message names it and says whether the
@@ -295,12 +437,26 @@ def execute_plan(
 
 
 def _emit(plan: dict[str, Any]) -> None:
-    """Print the plan as one JSON object on stdout."""
+    """Print the plan as one JSON object on stdout.
+
+    Args:
+        plan: The plan dictionary.
+    """
     print(json.dumps(plan, ensure_ascii=False), flush=True)
 
 
 def transition(args: argparse.Namespace) -> int:
-    """Run checks 1-6, print the plan JSON, and optionally execute it."""
+    """Run checks 1-6, print the plan JSON, and optionally execute it.
+
+    Args:
+        args: Parsed arguments.
+
+    Returns:
+        The process exit code.
+
+    Raises:
+        CliError: Any failure that maps to exit 1 or 2.
+    """
     target, comment = validate_args(args)
     if target == "triage":
         target = "backlog"
@@ -349,7 +505,14 @@ def transition(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point; returns the process exit code."""
+    """Run the CLI.
+
+    Args:
+        argv: Argument list; defaults to `sys.argv[1:]`.
+
+    Returns:
+        The process exit code.
+    """
     try:
         args = build_parser().parse_args(argv)
     except SystemExit as exc:  # argparse usage error (1) or --help (0)

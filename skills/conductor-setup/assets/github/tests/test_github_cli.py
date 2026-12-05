@@ -14,7 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import github_cli  # noqa: E402
 
-ALL_LABELS = [{"name": n} for n in ("in-progress", "in-review", "blocked", "bug")]
+ALL_LABELS = [
+    {"name": n} for n in ("in-progress", "in-review", "blocked", "bug")
+]
 
 
 class FakeGh:
@@ -32,7 +34,9 @@ class FakeGh:
         self.calls: list[list[str]] = []
         self.comment_bodies: list[bytes] = []
 
-    def __call__(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+    def __call__(
+        self, argv: list[str], **kwargs: Any
+    ) -> subprocess.CompletedProcess:
         self.calls.append(list(argv))
         key = " ".join(argv[1:3])
         if key in self.fail:
@@ -66,7 +70,11 @@ class FakeGh:
 
 
 def open_issue(*labels: str) -> dict[str, Any]:
-    return {"state": "OPEN", "stateReason": "", "labels": [{"name": n} for n in labels]}
+    return {
+        "state": "OPEN",
+        "stateReason": "",
+        "labels": [{"name": n} for n in labels],
+    }
 
 
 def closed_issue(reason: str = "COMPLETED") -> dict[str, Any]:
@@ -81,7 +89,9 @@ def gh(monkeypatch: pytest.MonkeyPatch) -> FakeGh:
     return fake
 
 
-def run(capsys: pytest.CaptureFixture, *argv: str) -> tuple[int, dict | None, str]:
+def run(
+    capsys: pytest.CaptureFixture, *argv: str
+) -> tuple[int, dict | None, str]:
     code = github_cli.main(["transition", *argv])
     cap = capsys.readouterr()
     return code, (json.loads(cap.out) if cap.out.strip() else None), cap.err
@@ -120,7 +130,9 @@ def test_help_exits_0(capsys) -> None:
 def test_undecodable_comment_file_exits_1(gh: FakeGh, capsys, tmp_path) -> None:
     f = tmp_path / "c.md"
     f.write_bytes(b"\xff\xfe\x00bad")
-    code, out, _ = run(capsys, "12", "--state", "backlog", "--comment-file", str(f))
+    code, out, _ = run(
+        capsys, "12", "--state", "backlog", "--comment-file", str(f)
+    )
     assert code == 1 and out is None
 
 
@@ -195,9 +207,13 @@ def test_triage_request_is_backlog(gh: FakeGh, capsys) -> None:
 
 def test_triage_request_moves_to_backlog(gh: FakeGh, capsys) -> None:
     gh.issue = open_issue("in-progress")
-    code, out, _ = run(capsys, "12", "--state", "triage", "--allow-backward", "--execute")
+    code, out, _ = run(
+        capsys, "12", "--state", "triage", "--allow-backward", "--execute"
+    )
     assert code == 0 and out["to"] == "backlog"
-    assert gh.writes == [["gh", "issue", "edit", "12", "--remove-label", "in-progress"]]
+    assert gh.writes == [
+        ["gh", "issue", "edit", "12", "--remove-label", "in-progress"]
+    ]
 
 
 # --- check 4: done requires --pr ---------------------------------------------
@@ -229,8 +245,14 @@ def test_backward_allowed_with_flag(gh: FakeGh, capsys) -> None:
     assert code == 0 and out["allowed"] is True
     assert gh.writes == [
         [
-            "gh", "issue", "edit", "12",
-            "--add-label", "in-progress", "--remove-label", "in-review",
+            "gh",
+            "issue",
+            "edit",
+            "12",
+            "--add-label",
+            "in-progress",
+            "--remove-label",
+            "in-review",
         ]
     ]
 
@@ -273,10 +295,20 @@ def test_missing_target_label_refused(gh: FakeGh, capsys) -> None:
     gh.labels = [{"name": "in-progress"}, {"name": "In-Review"}]
     gh.issue = open_issue("in-progress")
     code, out, _ = run(capsys, "12", "--state", "in-review", "--execute")
-    assert code == 1 and out["allowed"] is False and "in-review" in out["reason"]
+    assert (
+        code == 1 and out["allowed"] is False and "in-review" in out["reason"]
+    )
     assert out["comment"] is None
     assert gh.writes == []
-    assert ["gh", "label", "list", "--limit", "1000", "--json", "name"] in gh.calls
+    assert [
+        "gh",
+        "label",
+        "list",
+        "--limit",
+        "1000",
+        "--json",
+        "name",
+    ] in gh.calls
 
 
 def test_label_list_failure_exits_1(gh: FakeGh, capsys) -> None:
@@ -311,8 +343,14 @@ def test_ac7_in_review_edit(gh: FakeGh, capsys) -> None:
     assert code == 0
     assert gh.writes == [
         [
-            "gh", "issue", "edit", "12",
-            "--add-label", "in-review", "--remove-label", "in-progress",
+            "gh",
+            "issue",
+            "edit",
+            "12",
+            "--add-label",
+            "in-review",
+            "--remove-label",
+            "in-progress",
         ]
     ]
     assert out == {
@@ -368,7 +406,9 @@ def test_closed_to_other_closed_is_single_close(gh: FakeGh, capsys) -> None:
         capsys, "12", "--state", "obsolete", "--allow-backward", "--execute"
     )
     assert code == 0
-    assert gh.writes == [["gh", "issue", "close", "12", "--reason", "not planned"]]
+    assert gh.writes == [
+        ["gh", "issue", "close", "12", "--reason", "not planned"]
+    ]
 
 
 def test_closed_to_open_reopens_then_edits(gh: FakeGh, capsys) -> None:
@@ -392,10 +432,24 @@ def test_closed_to_backlog_only_reopens(gh: FakeGh, capsys) -> None:
 def test_obsolete_to_done_single_close_then_comment(gh: FakeGh, capsys) -> None:
     gh.issue = closed_issue("NOT_PLANNED")
     code, _, _ = run(
-        capsys, "12", "--state", "done", "--pr", "u", "--allow-backward", "--execute"
+        capsys,
+        "12",
+        "--state",
+        "done",
+        "--pr",
+        "u",
+        "--allow-backward",
+        "--execute",
     )
     assert code == 0
-    assert gh.writes[0] == ["gh", "issue", "close", "12", "--reason", "completed"]
+    assert gh.writes[0] == [
+        "gh",
+        "issue",
+        "close",
+        "12",
+        "--reason",
+        "completed",
+    ]
     assert [c[2] for c in gh.writes] == ["close", "comment"]
 
 
@@ -404,7 +458,14 @@ def test_done_edit_then_close_then_comment(gh: FakeGh, capsys) -> None:
     code, _, _ = run(capsys, "12", "--state", "done", "--pr", "u", "--execute")
     assert code == 0
     assert [c[2] for c in gh.writes] == ["edit", "close", "comment"]
-    assert gh.writes[1] == ["gh", "issue", "close", "12", "--reason", "completed"]
+    assert gh.writes[1] == [
+        "gh",
+        "issue",
+        "close",
+        "12",
+        "--reason",
+        "completed",
+    ]
 
 
 # --- repo parsing -------------------------------------------------------------
@@ -413,7 +474,13 @@ def test_done_edit_then_close_then_comment(gh: FakeGh, capsys) -> None:
 def test_owner_repo_added_to_every_call(gh: FakeGh, capsys) -> None:
     gh.issue = open_issue("in-progress")
     code, out, _ = run(
-        capsys, "owner/repo#12", "--state", "in-review", "--comment", "hi", "--execute"
+        capsys,
+        "owner/repo#12",
+        "--state",
+        "in-review",
+        "--comment",
+        "hi",
+        "--execute",
     )
     assert code == 0 and out["issue"] == "owner/repo#12"
     issue_calls = [c for c in gh.calls if c[1] != "auth"]
@@ -433,7 +500,12 @@ def test_plain_refs_have_no_repo(gh: FakeGh, capsys, ref) -> None:
     assert code == 0 and out["issue"] == ref
     assert all("--repo" not in c for c in gh.calls)
     assert [
-        "gh", "issue", "view", "12", "--json", "state,stateReason,labels"
+        "gh",
+        "issue",
+        "view",
+        "12",
+        "--json",
+        "state,stateReason,labels",
     ] in gh.calls
 
 
@@ -445,12 +517,21 @@ def test_comment_file_byte_identical(gh: FakeGh, capsys, tmp_path) -> None:
     f = tmp_path / "c.md"
     f.write_bytes(content.encode("utf-8"))
     code, out, _ = run(
-        capsys, "12", "--state", "in-progress", "--comment-file", str(f), "--execute"
+        capsys,
+        "12",
+        "--state",
+        "in-progress",
+        "--comment-file",
+        str(f),
+        "--execute",
     )
     assert code == 0 and out["comment"] == content
     assert gh.comment_bodies == [content.encode("utf-8")]
     call = gh.writes[-1]
-    assert call[:4] == ["gh", "issue", "comment", "12"] and call[4] == "--body-file"
+    assert (
+        call[:4] == ["gh", "issue", "comment", "12"]
+        and call[4] == "--body-file"
+    )
     assert not Path(call[5]).exists()  # temp file cleaned up
 
 
@@ -469,7 +550,9 @@ def test_done_without_comment_has_merged_line(gh: FakeGh, capsys) -> None:
 
 
 def test_comment_without_state_change_still_posted(gh: FakeGh, capsys) -> None:
-    code, out, _ = run(capsys, "12", "--state", "in-progress", "--comment", "go")
+    code, out, _ = run(
+        capsys, "12", "--state", "in-progress", "--comment", "go"
+    )
     assert out["comment"] == "go"
 
 
