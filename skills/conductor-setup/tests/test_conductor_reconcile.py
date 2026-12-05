@@ -146,7 +146,13 @@ class Env:
         elif sub == ["issue", "view"]:
             view = self.gh_views.get(argv[3])
             if view is None:
-                return subprocess.CompletedProcess(argv, 1, "", "not found")
+                return subprocess.CompletedProcess(
+                    argv,
+                    1,
+                    "",
+                    "GraphQL: Could not resolve to an issue or pull "
+                    "request with the number of 9.",
+                )
             out = view
         else:  # pragma: no cover - would be a read-only violation
             raise AssertionError(f"forbidden gh call: {argv}")
@@ -967,3 +973,140 @@ def test_unreadable_tracker_file_exit_1(tmp_path, env, monkeypatch, capsys):
     monkeypatch.setattr(Path, "read_text", read_text)
     code, out, err = run_main(ws, capsys)
     assert code == 1 and "cannot read linear.md" in err
+
+
+# ------------------------------------------------ review fix round 1 (CON-18)
+
+
+def test_r1_blocked_label_in_progress_only_in_blocked(tmp_path, env, capsys):
+    env.open_issues = [
+        lin(
+            "CON-1",
+            "In Progress",
+            updated="2026-01-01T00:00:00Z",
+            labels=["Blocked"],
+        ),
+        lin("CON-2", "In Review", labels=["blocked"]),
+    ]
+    r = report(make_ws(tmp_path), capsys)
+    assert ids(r["blocked"]) == ["CON-1", "CON-2"]
+    assert r["in_progress"] == [] and r["in_review"] == []
+    assert r["stale_in_progress"] == []
+    assert r["in_progress_without_track"] == []
+
+
+def test_r3_github_lookup_not_found_vs_other_failure(tmp_path, env, capsys):
+    tracks = {"t9": ({"track_id": "t9", "github": "9"}, "- [ ] x\n")}
+    ws = make_ws(tmp_path, backend="github", tracks=tracks)
+    r = report(ws, capsys)  # real not-found stderr
+    assert r["track_without_issue"] == [{"track_id": "t9", "issue_id": "#9"}]
+
+
+def test_r3_github_lookup_other_failure_exit_2(
+    tmp_path, env, monkeypatch, capsys
+):
+    real = env.run
+
+    def run(argv, **kwargs):
+        if argv[1:3] == ["issue", "view"]:
+            return subprocess.CompletedProcess(argv, 1, "", "network down")
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(cr.subprocess, "run", run)
+    tracks = {"t9": ({"track_id": "t9", "github": "9"}, "")}
+    ws = make_ws(tmp_path, backend="github", tracks=tracks)
+    code, out, err = run_main(ws, capsys)
+    assert code == 2 and out == "" and "network down" in err
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--limit", "0"],
+        ["--limit", "-3"],
+        ["--stale-days", "-1"],
+        ["--limit", "abc"],
+        ["--bogus"],
+    ],
+)
+def test_r4_argument_errors_exit_1(tmp_path, env, capsys, extra):
+    ws = make_ws(tmp_path)
+    code, out, err = run_main(ws, capsys, *extra)
+    assert code == 1 and out == "" and "error" in err
+    assert env.gql_bodies == [] and env.gh_calls == []
+
+
+def test_r4_missing_workspace_exit_1(env, capsys):
+    assert cr.main([]) == 1
+    assert "workspace" in capsys.readouterr().err
+
+
+def test_r4_boundary_values_accepted(tmp_path, env, capsys):
+    ws = make_ws(tmp_path)
+    r = report(ws, capsys, "--limit", "1", "--stale-days", "0")
+    assert r["backend"] == "linear"
+
+
+def test_r5_retries_timeout_and_oserror(tmp_path, env, monkeypatch, capsys):
+    real = env.urlopen
+    errors = [TimeoutError("slow"), ConnectionResetError("reset")]
+
+    def urlopen(req, timeout=None):
+        if errors:
+            raise errors.pop(0)
+        return real(req, timeout)
+
+    monkeypatch.setattr(cr.urllib.request, "urlopen", urlopen)
+    assert report(make_ws(tmp_path), capsys)["backend"] == "linear"
+
+
+def test_r5_timeout_exhausted_exit_1(tmp_path, env, monkeypatch, capsys):
+    def urlopen(req, timeout=None):
+        raise TimeoutError("slow")
+
+    monkeypatch.setattr(cr.urllib.request, "urlopen", urlopen)
+    code, out, err = run_main(make_ws(tmp_path), capsys)
+    assert code == 1 and err.startswith("error:") and "slow" in err
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not json",
+        json.dumps({"nodata": 1}),
+        json.dumps({"data": None}),
+        json.dumps({"data": {}}),
+        json.dumps({"data": {"issues": {}}}),
+        json.dumps({"data": {"issues": {"nodes": [{"title": "x"}]}}}),
+        json.dumps([1]),
+    ],
+)
+def test_r5_malformed_response_exit_1(tmp_path, env, monkeypatch, capsys, text):
+    monkeypatch.setattr(
+        cr.urllib.request, "urlopen", lambda req, timeout=None: _Resp(text)
+    )
+    code, out, err = run_main(make_ws(tmp_path), capsys)
+    assert code == 1 and out == "" and err.startswith("error:")
+    assert "Traceback" not in err
+
+
+def test_r5_malformed_lookup_response_exit_1(
+    tmp_path, env, monkeypatch, capsys
+):
+    real = env.urlopen
+
+    def urlopen(req, timeout=None):
+        if "issue(id" in json.loads(req.data.decode())["query"]:
+            return _Resp(json.dumps({"data": {"issue": {"state": 3}}}))
+        return real(req, timeout)
+
+    monkeypatch.setattr(cr.urllib.request, "urlopen", urlopen)
+    n, t = track("CON-5", "")
+    code, out, err = run_main(make_ws(tmp_path, tracks={n: t}), capsys)
+    assert code == 1 and err.startswith("error:")
+
+
+def test_r5_malformed_github_json_shape_exit_2(tmp_path, env, capsys):
+    env.gh_issues = [{"title": "no number"}]
+    code, out, err = run_main(make_ws(tmp_path, backend="github"), capsys)
+    assert code == 2 and "error:" in err
