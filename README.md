@@ -417,7 +417,8 @@ lifecycle status; `plan.md` markers and `tracks.md` do not.
 
 - **Always-on rule:** `rules/conductor_tracker_source_of_truth.md` tells the
   agent to read open issues from the tracker before answering "what's next" or
-  "status". Antigravity and Cursor load it from `rules/`. For Claude Code and
+  "status". Antigravity (`trigger: always_on`) and Cursor (`alwaysApply: true`) load it
+  from `rules/` by frontmatter. For Claude Code and
   Gemini CLI, setup offers to write it into `AGENTS.md` / `CLAUDE.md` /
   `GEMINI.md` with `python3 <conductor-setup skill directory>/scripts/tracker_rule.py
   install --workspace <project root>` (the script ships with the skill and is not
