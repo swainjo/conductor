@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the always-on tracker rule into a project's agent instruction files.
+"""Install the always-on tracker rule into agent instruction files.
 
 Usage: tracker_rule.py install --workspace DIR [--rule-file PATH]
 
@@ -18,7 +18,9 @@ START_MARKER = "<!-- conductor:tracker-rule:start -->"
 END_MARKER = "<!-- conductor:tracker-rule:end -->"
 INSTRUCTION_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 DEFAULT_RULE_FILE = (
-    Path(__file__).resolve().parents[3] / "rules" / "conductor_tracker_source_of_truth.md"
+    Path(__file__).resolve().parents[3]
+    / "rules"
+    / "conductor_tracker_source_of_truth.md"
 )
 
 
@@ -27,10 +29,22 @@ class InstallError(Exception):
 
 
 def read_rule_body(rule_file: Path) -> str:
-    """Return the rule body: text after the closing frontmatter ``---``, stripped of blank edge lines."""
+    """Return the rule body, without frontmatter or blank edge lines.
+
+    Args:
+        rule_file: Path to the rule markdown file.
+
+    Returns:
+        The text after the closing frontmatter ``---`` (or the whole text if
+        there is no frontmatter), with leading and trailing blank lines
+        stripped.
+
+    Raises:
+        InstallError: If the file cannot be read or is not valid UTF-8.
+    """
     try:
         text = rule_file.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise InstallError(f"cannot read rule file {rule_file}: {exc}") from exc
     lines = text.split("\n")
     if lines and lines[0].strip() == "---":
@@ -42,7 +56,19 @@ def read_rule_body(rule_file: Path) -> str:
 
 
 def apply_block(content: str, body: str) -> str:
-    """Return ``content`` with the marker block inserted or replaced."""
+    """Return ``content`` with the marker block inserted or replaced.
+
+    Args:
+        content: Current text of an instruction file (may be empty).
+        body: Rule body to place between the markers.
+
+    Returns:
+        The new file text. An existing block is replaced in place; otherwise
+        the block is appended at the end.
+
+    Raises:
+        InstallError: If the start marker is present without an end marker.
+    """
     block = f"{START_MARKER}\n{body}\n{END_MARKER}\n"
     start = content.find(START_MARKER)
     if start == -1:
@@ -59,20 +85,38 @@ def apply_block(content: str, body: str) -> str:
 
 
 def install(workspace: Path, rule_file: Path) -> list[Path]:
-    """Write the rule block into the workspace's instruction files; return paths written."""
+    """Write the rule block into the workspace's instruction files.
+
+    Args:
+        workspace: Project root directory.
+        rule_file: Path to the rule markdown file.
+
+    Returns:
+        The paths written.
+
+    Raises:
+        InstallError: If the workspace or rule file is unusable, an
+            instruction file is not valid UTF-8, or a marker pair is broken.
+    """
     if not workspace.is_dir():
         raise InstallError(f"workspace is not a directory: {workspace}")
     body = read_rule_body(rule_file)
-    targets = [workspace / name for name in INSTRUCTION_FILES if (workspace / name).is_file()]
+    targets = [
+        workspace / name
+        for name in INSTRUCTION_FILES
+        if (workspace / name).is_file()
+    ]
     if not targets:
         targets = [workspace / "AGENTS.md"]
-    # Compute everything first so a failure leaves all files untouched.
+    # Compute every update before writing, so a marker or decoding error
+    # leaves all files untouched. A write failure part-way can still leave
+    # earlier files written; re-running recovers.
     updates = []
     for path in targets:
-        existing = path.read_text(encoding="utf-8") if path.exists() else ""
         try:
+            existing = path.read_text(encoding="utf-8") if path.exists() else ""
             updates.append((path, apply_block(existing, body)))
-        except InstallError as exc:
+        except (OSError, UnicodeDecodeError, InstallError) as exc:
             raise InstallError(f"{path}: {exc}") from exc
     for path, new_content in updates:
         path.write_text(new_content, encoding="utf-8")
@@ -80,7 +124,15 @@ def install(workspace: Path, rule_file: Path) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Returns 0 on success, 1 on failure."""
+    """Run the command line interface.
+
+    Args:
+        argv: Argument list; defaults to ``sys.argv[1:]``.
+
+    Returns:
+        0 on success, 1 on failure. Failures are reported on stderr as an
+        ``error:`` line; ``InstallError`` is caught here and not raised.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     inst = sub.add_parser("install", help="install the tracker rule block")
