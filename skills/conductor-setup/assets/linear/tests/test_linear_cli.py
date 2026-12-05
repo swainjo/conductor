@@ -194,3 +194,680 @@ class TestCliEntrypoint:
                 with mock.patch("sys.stdout", new=buf):
                     assert linear_cli.main(["get-issue", "ABC-12"]) == linear_cli.EXIT_OK
         assert json.loads(buf.getvalue())["identifier"] == "ABC-12"
+
+
+# --- transition ---------------------------------------------------------------
+
+_STATES = [
+    {"id": "s-triage", "name": "Triage", "type": "triage"},
+    {"id": "s-backlog", "name": "Backlog", "type": "backlog"},
+    {"id": "s-prog", "name": "In Progress", "type": "started"},
+    {"id": "s-rev", "name": "In Review", "type": "started"},
+    {"id": "s-blocked", "name": "Blocked", "type": "started"},
+    {"id": "s-done", "name": "Done", "type": "completed"},
+    {"id": "s-canc", "name": "Canceled", "type": "canceled"},
+]
+
+
+class FakeLinear:
+    """Fake urlopen: dispatches by GraphQL operation, records requests."""
+
+    def __init__(
+        self,
+        state="Backlog",
+        state_type="backlog",
+        states=None,
+        labels=(),
+        team_labels=(),
+        fail=None,
+        missing=False,
+    ):
+        self.state, self.state_type = state, state_type
+        self.states = _STATES if states is None else states
+        self.labels = [{"id": f"il-{n}", "name": n} for n in labels]
+        self.team_labels = [{"id": f"tl-{n}", "name": n} for n in team_labels]
+        self.fail = fail
+        self.missing = missing
+        self.requests: list[tuple[str, dict]] = []
+
+    def __call__(self, req, timeout=None):
+        """Answer one request like the Linear API would.
+
+        Args:
+            req: The urllib request.
+            timeout: Ignored.
+
+        Returns:
+            A fake response carrying the GraphQL payload.
+        """
+        body = json.loads(req.data.decode())
+        q, v = body["query"], body["variables"]
+        self.requests.append((q, v))
+        if "query Issue(" in q:
+            issue = (
+                None
+                if self.missing
+                else {
+                    "id": "uuid-1",
+                    "identifier": "CON-1",
+                    "title": "T",
+                    "description": "",
+                    "url": "u",
+                    "state": {
+                        "id": "x",
+                        "name": self.state,
+                        "type": self.state_type,
+                    },
+                    "labels": {"nodes": self.labels},
+                    "parent": None,
+                    "team": {"id": "team-1"},
+                }
+            )
+            data = {"issue": issue}
+        elif "query TeamWorkflow" in q:
+            data = {
+                "team": {
+                    "states": {"nodes": self.states},
+                    "labels": {"nodes": self.team_labels},
+                }
+            }
+        else:
+            key = q.split("{")[1].split("(")[0].strip()
+            data = {key: {"success": self.fail != key}}
+        return _FakeResp({"data": data})
+
+    def mutations(self) -> list[str]:
+        """Return the names of the mutations sent, in order."""
+        return [
+            q.split("{")[1].split("(")[0].strip()
+            for q, _ in self.requests
+            if q.lstrip().startswith("mutation")
+        ]
+
+    def mutation_vars(self, name: str) -> dict:
+        """Return the variables of the first mutation called `name`."""
+        return next(
+            v
+            for q, v in self.requests
+            if f"{name}(" in q and q.lstrip().startswith("mutation")
+        )
+
+
+def _run(fake, argv, capsys, key="k"):
+    """Run `linear_cli.main(["transition", *argv])` against a fake API.
+
+    Args:
+        fake: The FakeLinear (or compatible urlopen stand-in).
+        argv: Arguments after `transition`.
+        capsys: The pytest capture fixture.
+        key: Value for LINEAR_API_KEY.
+
+    Returns:
+        A (exit code, stdout, stderr) triple.
+    """
+    env = {"LINEAR_API_KEY": key}
+    with (
+        mock.patch.dict(linear_cli.os.environ, env, clear=False),
+        mock.patch.object(
+            linear_cli.urllib.request, "urlopen", side_effect=fake
+        ),
+    ):
+        code = linear_cli.main(["transition", *argv])
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def _plan(out: str) -> dict:
+    """Parse the plan JSON printed on stdout."""
+    return json.loads(out)
+
+
+class TestTransitionArgErrors:
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["CON-1", "--state", "nonsense"],
+            ["CON-1"],
+            ["--state", "done"],
+            ["CON-1", "--state", "backlog", "--bogus"],
+            [
+                "CON-1",
+                "--state",
+                "backlog",
+                "--comment",
+                "a",
+                "--comment-file",
+                "x",
+            ],
+            [
+                "CON-1",
+                "--state",
+                "backlog",
+                "--comment-file",
+                "/nonexistent/f.md",
+            ],
+            ["CON-1", "--state", "in-review", "--pr", "http://x"],
+            ["CON-1", "--state", "done", "--pr", ""],
+            ["CON-1", "--state", "done", "--pr", "  "],
+        ],
+    )
+    def test_exit_1_no_json_no_network(self, argv, capsys):
+        fake = FakeLinear()
+        code, out, err = _run(fake, argv, capsys, key="")
+        assert code == 1
+        assert out == ""
+        assert err
+        assert fake.requests == []
+
+    def test_arg_error_precedes_credentials(self, capsys):
+        code, _, _ = _run(
+            FakeLinear(), ["CON-1", "--state", "zzz"], capsys, key=""
+        )
+        assert code == 1
+
+    def test_non_utf8_comment_file(self, tmp_path, capsys):
+        f = tmp_path / "c.md"
+        f.write_bytes(b"\xff\xfe\x00bad")
+        argv = ["CON-1", "--state", "backlog", "--comment-file", str(f)]
+        fake = FakeLinear()
+        code, out, err = _run(fake, argv, capsys)
+        assert code == 1 and out == ""
+        assert "cannot read comment file" in err
+        assert "Traceback" not in err
+        assert fake.requests == []
+
+    def test_help_still_exits_0(self):
+        with pytest.raises(SystemExit) as exc:
+            linear_cli.main(["transition", "--help"])
+        assert exc.value.code == 0
+
+    def test_existing_verbs_keep_argparse_exit_2(self):
+        with mock.patch("sys.stderr", new=io.StringIO()):
+            with pytest.raises(SystemExit) as exc:
+                linear_cli.main(["get-issue"])
+        assert exc.value.code == 2
+
+    def test_main_parser_lists_transition(self):
+        ns = linear_cli.build_parser().parse_args(
+            ["transition", "CON-1", "--state", "done"]
+        )
+        assert ns.verb == "transition"
+
+
+class TestTransitionCredentials:
+    def test_missing_key_exit_2_no_json(self, capsys):
+        fake = FakeLinear()
+        code, out, err = _run(
+            fake, ["CON-1", "--state", "in-progress"], capsys, key=""
+        )
+        assert code == 2 and out == "" and "LINEAR_API_KEY" in err
+        assert fake.requests == []
+
+    def test_issue_not_found_exit_1(self, capsys):
+        code, out, err = _run(
+            FakeLinear(missing=True),
+            ["CON-1", "--state", "in-progress"],
+            capsys,
+        )
+        assert code == 1 and out == "" and "not found" in err
+
+
+class TestTransitionChecks:
+    def test_same_state_noop(self, capsys):
+        fake = FakeLinear(state="In Progress", state_type="started")
+        argv = [
+            "CON-1",
+            "--state",
+            "in-progress",
+            "--execute",
+            "--comment",
+            "x",
+        ]
+        code, out, _ = _run(fake, argv, capsys)
+        plan = _plan(out)
+        assert code == 0
+        assert plan["allowed"] is True and plan["reason"] == "already in state"
+        assert (
+            plan["comment"] is None
+            and plan["from"] == plan["to"] == "in-progress"
+        )
+        assert fake.mutations() == []
+
+    def test_done_requires_pr(self, capsys):
+        fake = FakeLinear(state="In Review", state_type="started")
+        code, out, _ = _run(
+            fake, ["CON-1", "--state", "done", "--execute"], capsys
+        )
+        plan = _plan(out)
+        assert (
+            code == 1
+            and plan["allowed"] is False
+            and plan["reason"] == "done requires --pr"
+        )
+        assert plan["comment"] is None and fake.mutations() == []
+
+    def test_done_with_pr_comment_body(self, capsys):
+        fake = FakeLinear(state="In Review", state_type="started")
+        argv = ["CON-1", "--state", "done", "--pr", "X", "--comment", "hi"]
+        code, out, _ = _run(fake, argv, capsys)
+        plan = _plan(out)
+        assert code == 0 and plan["comment"] == "hi\n\nMerged: X"
+        assert plan["mapped_status"] == "Done" and plan["from"] == "in-review"
+
+    def test_done_with_pr_only_comment(self, capsys):
+        fake = FakeLinear(state="In Review", state_type="started")
+        argv = ["CON-1", "--state", "done", "--pr", "abc123", "--execute"]
+        _, out, _ = _run(fake, argv, capsys)
+        assert _plan(out)["comment"] == "Merged: abc123"
+        body = fake.mutation_vars("commentCreate")["body"]
+        assert body == "Merged: abc123"
+
+    def test_done_with_empty_comment_keeps_separator(self, capsys):
+        fake = FakeLinear(state="In Review", state_type="started")
+        argv = ["CON-1", "--state", "done", "--pr", "p", "--comment", ""]
+        argv.append("--execute")
+        _, out, _ = _run(fake, argv, capsys)
+        assert _plan(out)["comment"] == "\n\nMerged: p"
+        body = fake.mutation_vars("commentCreate")["body"]
+        assert body == "\n\nMerged: p"
+
+    def test_done_with_comment_file_appends_merged(self, tmp_path, capsys):
+        f = tmp_path / "c.md"
+        f.write_bytes(b"line\n")
+        fake = FakeLinear(state="In Review", state_type="started")
+        argv = ["CON-1", "--state", "done", "--pr", "p", "--execute"]
+        argv += ["--comment-file", str(f)]
+        _, out, _ = _run(fake, argv, capsys)
+        assert _plan(out)["comment"] == "line\n\n\nMerged: p"
+        body = fake.mutation_vars("commentCreate")["body"]
+        assert body == "line\n\n\nMerged: p"
+
+    def test_backward_refused_then_allowed(self, capsys):
+        fake = FakeLinear(state="In Review", state_type="started")
+        code, out, _ = _run(
+            fake, ["CON-1", "--state", "in-progress", "--execute"], capsys
+        )
+        plan = _plan(out)
+        assert (
+            code == 1
+            and plan["reason"] == "backward transition"
+            and plan["allowed"] is False
+        )
+        assert fake.mutations() == []
+        fake = FakeLinear(state="In Review", state_type="started")
+        code, out, _ = _run(
+            fake,
+            ["CON-1", "--state", "in-progress", "--allow-backward"],
+            capsys,
+        )
+        assert code == 0 and _plan(out)["allowed"] is True
+
+    def test_from_closed_is_backward(self, capsys):
+        fake = FakeLinear(state="Done", state_type="completed")
+        code, out, _ = _run(fake, ["CON-1", "--state", "in-progress"], capsys)
+        assert code == 1 and _plan(out)["reason"] == "backward transition"
+
+    def test_blocked_to_in_progress_allowed(self, capsys):
+        fake = FakeLinear(state="Blocked", state_type="started")
+        code, out, _ = _run(fake, ["CON-1", "--state", "in-progress"], capsys)
+        plan = _plan(out)
+        assert (
+            code == 0 and plan["from"] == "blocked" and plan["allowed"] is True
+        )
+
+    def test_to_blocked_and_obsolete_not_backward(self, capsys):
+        fake = FakeLinear(state="In Review", state_type="started")
+        code, _, _ = _run(fake, ["CON-1", "--state", "blocked"], capsys)
+        assert code == 0
+        fake = FakeLinear(state="In Review", state_type="started")
+        code, out, _ = _run(fake, ["CON-1", "--state", "obsolete"], capsys)
+        assert code == 0 and _plan(out)["mapped_status"] == "Canceled"
+
+    def test_unmapped_state_from_null_never_backward(self, capsys):
+        fake = FakeLinear(state="Weird", state_type="started")
+        code, out, _ = _run(fake, ["CON-1", "--state", "backlog"], capsys)
+        plan = _plan(out)
+        assert code == 0 and plan["from"] is None and plan["allowed"] is True
+
+    def test_state_type_completed_is_done(self, capsys):
+        fake = FakeLinear(state="Shipped", state_type="completed")
+        _, out, _ = _run(
+            fake, ["CON-1", "--state", "done", "--pr", "x"], capsys
+        )
+        plan = _plan(out)
+        assert plan["from"] == "done" and plan["reason"] == "already in state"
+
+    def test_state_type_canceled_is_obsolete(self, capsys):
+        fake = FakeLinear(state="Duplicate", state_type="canceled")
+        _, out, _ = _run(fake, ["CON-1", "--state", "obsolete"], capsys)
+        assert _plan(out)["from"] == "obsolete"
+
+    def test_missing_target_state_refused(self, capsys):
+        states = [s for s in _STATES if s["name"] != "In Review"]
+        fake = FakeLinear(
+            state="In Progress", state_type="started", states=states
+        )
+        code, out, _ = _run(
+            fake, ["CON-1", "--state", "in-review", "--execute"], capsys
+        )
+        plan = _plan(out)
+        assert (
+            code == 1
+            and plan["allowed"] is False
+            and "In Review" in plan["reason"]
+        )
+        assert fake.mutations() == []
+
+    def test_check_order(self, capsys):
+        fake = FakeLinear(state="Done", state_type="completed")
+        code, _, _ = _run(
+            fake, ["CON-1", "--state", "done", "--pr", "x"], capsys
+        )
+        assert code == 0  # check 3 before everything after it
+        fake = FakeLinear(state="Done", state_type="completed", states=[])
+        _, out, _ = _run(fake, ["CON-1", "--state", "backlog"], capsys)
+        assert (
+            _plan(out)["reason"] == "backward transition"
+        )  # check 5 before check 6
+        fake = FakeLinear(state="Done", state_type="completed")
+        _, out, _ = _run(fake, ["CON-1", "--state", "obsolete"], capsys)
+        assert _plan(out)["reason"] == "backward transition"
+        fake = FakeLinear(state="In Review", state_type="started", states=[])
+        _, out, _ = _run(fake, ["CON-1", "--state", "done"], capsys)
+        assert (
+            _plan(out)["reason"] == "done requires --pr"
+        )  # check 4 before check 6
+
+
+class TestTransitionOutputAndExecute:
+    def test_dry_run_no_mutation(self, capsys):  # AC-4
+        fake = FakeLinear(state="Backlog", state_type="backlog")
+        code, out, _ = _run(fake, ["CON-1", "--state", "in-progress"], capsys)
+        plan = _plan(out)
+        assert (
+            code == 0 and plan["execute"] is False and plan["allowed"] is True
+        )
+        assert plan == {
+            "issue": "CON-1",
+            "from": "backlog",
+            "to": "in-progress",
+            "mapped_status": "In Progress",
+            "labels_add": [],
+            "labels_remove": [],
+            "comment": None,
+            "execute": False,
+            "allowed": True,
+            "reason": "",
+        }
+        assert fake.mutations() == []
+
+    def test_execute_state_then_comment_byte_identical(
+        self, tmp_path, capsys
+    ):  # AC-5
+        content = 'line one\nsay "hi" and `code`\nlast line\n'
+        f = tmp_path / "f.md"
+        f.write_bytes(content.encode())
+        fake = FakeLinear(state="Backlog", state_type="backlog")
+        argv = [
+            "CON-1",
+            "--state",
+            "in-progress",
+            "--execute",
+            "--comment-file",
+            str(f),
+        ]
+        code, out, _ = _run(fake, argv, capsys)
+        assert code == 0 and _plan(out)["execute"] is True
+        assert fake.mutations() == ["issueUpdate", "commentCreate"]
+        assert fake.mutation_vars("issueUpdate") == {
+            "id": "uuid-1",
+            "stateId": "s-prog",
+        }
+        assert (
+            fake.mutation_vars("commentCreate")["body"].encode()
+            == f.read_bytes()
+        )
+
+    def test_execute_without_comment_only_state(self, capsys):
+        fake = FakeLinear()
+        _run(fake, ["CON-1", "--state", "in-progress", "--execute"], capsys)
+        assert fake.mutations() == ["issueUpdate"]
+
+    def test_json_printed_before_writes(self, capsys):
+        fake = FakeLinear()
+        printed_at: list[int] = []
+        real = linear_cli.json.dumps
+
+        def spy(obj, *a, **k):
+            if isinstance(obj, dict) and "allowed" in obj:
+                printed_at.append(len(fake.mutations()))
+            return real(obj, *a, **k)
+
+        with mock.patch.object(linear_cli.json, "dumps", side_effect=spy):
+            _run(fake, ["CON-1", "--state", "in-progress", "--execute"], capsys)
+        assert printed_at == [0]
+
+    def test_state_failure_reports_not_applied(self, capsys):
+        fake = FakeLinear(fail="issueUpdate")
+        argv = [
+            "CON-1",
+            "--state",
+            "in-progress",
+            "--execute",
+            "--comment",
+            "c",
+        ]
+        code, out, err = _run(fake, argv, capsys)
+        assert code == 1 and "state change" in err and "NOT applied" in err
+        assert fake.mutations() == ["issueUpdate"]
+        assert json.loads(out)["allowed"] is True
+
+    def test_comment_failure_reports_state_applied(self, capsys):
+        fake = FakeLinear(fail="commentCreate")
+        argv = [
+            "CON-1",
+            "--state",
+            "in-progress",
+            "--execute",
+            "--comment",
+            "c",
+        ]
+        code, _, err = _run(fake, argv, capsys)
+        assert (
+            code == 1 and "comment" in err and "state change was applied" in err
+        )
+        assert fake.mutations() == ["issueUpdate", "commentCreate"]
+
+    def test_write_http_error_reports_step(self, capsys):
+        fake = FakeLinear()
+        err400 = urllib.error.HTTPError(
+            linear_cli.GRAPHQL_URL, 400, "Bad", {}, io.BytesIO(b"no")
+        )
+
+        def flaky(req, timeout=None):
+            if (
+                json.loads(req.data.decode())["query"]
+                .lstrip()
+                .startswith("mutation")
+            ):
+                raise err400
+            return fake(req, timeout)
+
+        code, _, err = _run(
+            flaky, ["CON-1", "--state", "in-progress", "--execute"], capsys
+        )
+        assert code == 1 and "state change" in err and "NOT applied" in err
+
+
+class TestTransitionLabelMode:
+    @staticmethod
+    def _states():
+        return [s for s in _STATES if s["name"] != "Blocked"]
+
+    def test_to_blocked_adds_label_no_state_change(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            team_labels=["Blocked"],
+        )
+        argv = ["CON-1", "--state", "blocked", "--execute", "--comment", "why"]
+        code, out, _ = _run(fake, argv, capsys)
+        plan = _plan(out)
+        assert code == 0
+        assert plan["labels_add"] == ["Blocked"] and plan["labels_remove"] == []
+        assert plan["mapped_status"] == "In Progress"
+        assert fake.mutations() == ["issueAddLabel", "commentCreate"]
+        assert fake.mutation_vars("issueAddLabel") == {
+            "id": "uuid-1",
+            "labelId": "tl-Blocked",
+        }
+
+    def test_from_blocked_removes_label_and_sets_state(self, capsys):
+        fake = FakeLinear(
+            state="In Review",
+            state_type="started",
+            states=self._states(),
+            labels=["blocked"],
+            team_labels=["blocked"],
+        )
+        code, out, _ = _run(
+            fake, ["CON-1", "--state", "in-progress", "--execute"], capsys
+        )
+        plan = _plan(out)
+        assert code == 0 and plan["from"] == "blocked"
+        assert plan["labels_remove"] == ["blocked"] and plan["labels_add"] == []
+        assert plan["mapped_status"] == "In Progress"
+        assert fake.mutations() == ["issueUpdate", "issueRemoveLabel"]
+        assert fake.mutation_vars("issueRemoveLabel")["labelId"] == "il-blocked"
+
+    def test_from_blocked_same_workflow_state_only_label(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            labels=["Blocked"],
+            team_labels=["Blocked"],
+        )
+        code, out, _ = _run(
+            fake, ["CON-1", "--state", "in-progress", "--execute"], capsys
+        )
+        assert code == 0 and _plan(out)["from"] == "blocked"
+        assert fake.mutations() == ["issueRemoveLabel"]
+
+    def test_done_removes_label_if_present(self, capsys):
+        fake = FakeLinear(
+            state="In Review",
+            state_type="started",
+            states=self._states(),
+            labels=["Blocked"],
+            team_labels=["Blocked"],
+        )
+        argv = ["CON-1", "--state", "done", "--pr", "p", "--execute"]
+        code, out, _ = _run(fake, argv, capsys)
+        plan = _plan(out)
+        assert code == 0 and plan["labels_remove"] == ["Blocked"]
+        assert fake.mutations() == [
+            "issueUpdate",
+            "issueRemoveLabel",
+            "commentCreate",
+        ]
+
+    def test_done_without_label_has_empty_lists(self, capsys):
+        fake = FakeLinear(
+            state="In Review",
+            state_type="started",
+            states=self._states(),
+            team_labels=["Blocked"],
+        )
+        _, out, _ = _run(
+            fake, ["CON-1", "--state", "done", "--pr", "p"], capsys
+        )
+        plan = _plan(out)
+        assert plan["labels_remove"] == [] and plan["labels_add"] == []
+
+    def test_neither_state_nor_label_refused(self, capsys):
+        fake = FakeLinear(
+            state="In Progress", state_type="started", states=self._states()
+        )
+        code, out, _ = _run(
+            fake, ["CON-1", "--state", "blocked", "--execute"], capsys
+        )
+        plan = _plan(out)
+        assert (
+            code == 1
+            and plan["allowed"] is False
+            and "Blocked" in plan["reason"]
+        )
+        assert fake.mutations() == []
+
+    def test_blocked_state_wins_over_label(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            labels=["Blocked"],
+            team_labels=["Blocked"],
+        )
+        _, out, _ = _run(fake, ["CON-1", "--state", "blocked"], capsys)
+        plan = _plan(out)
+        assert plan["from"] == "in-progress" and plan["labels_add"] == []
+        assert plan["mapped_status"] == "Blocked"
+
+    def test_closed_issue_with_label_is_not_blocked(self, capsys):
+        fake = FakeLinear(
+            state="Done",
+            state_type="completed",
+            states=self._states(),
+            labels=["Blocked"],
+            team_labels=["Blocked"],
+        )
+        _, out, _ = _run(
+            fake, ["CON-1", "--state", "done", "--pr", "x"], capsys
+        )
+        assert _plan(out)["from"] == "done"
+
+    def test_label_failure_reports_step(self, capsys):
+        fake = FakeLinear(
+            state="In Progress",
+            state_type="started",
+            states=self._states(),
+            team_labels=["Blocked"],
+            fail="issueAddLabel",
+        )
+        code, _, err = _run(
+            fake, ["CON-1", "--state", "blocked", "--execute"], capsys
+        )
+        assert code == 1 and "label change" in err and "NOT applied" in err
+
+
+class TestGetIssueUnchangedByQueryExtension:
+    def test_label_ids_not_exposed(self):
+        issue = {
+            "data": {
+                "issue": {
+                    "id": "u",
+                    "identifier": "ABC-1",
+                    "title": "T",
+                    "description": None,
+                    "url": "u",
+                    "state": {"id": "s", "name": "Backlog", "type": "backlog"},
+                    "labels": {"nodes": [{"id": "l1", "name": "Chore"}]},
+                    "parent": None,
+                    "team": {"id": "t"},
+                }
+            }
+        }
+        with mock.patch.object(
+            linear_cli.urllib.request, "urlopen", return_value=_FakeResp(issue)
+        ):
+            out = linear_cli.cmd_get_issue("k", "ABC-1")
+        assert out == {
+            "identifier": "ABC-1",
+            "title": "T",
+            "description": "",
+            "state": "Backlog",
+            "state_type": "backlog",
+            "labels": ["Chore"],
+            "parent": None,
+            "url": "u",
+        }
