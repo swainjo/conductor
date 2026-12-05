@@ -62,8 +62,10 @@ git checkout -b pr/<slug> upstream/main     # or the previous PR branch
 git cherry-pick -n <sha>                     # -n: stage, don't commit
 # A "deleted by us" conflict on conductor/... is expected for mixed commits.
 git rm -rq --cached --ignore-unmatch -- conductor gcp-dev \
-  scripts/linear_cli.py scripts/linear_create_issue.py
-rm -rf conductor gcp-dev scripts/linear_cli.py scripts/linear_create_issue.py
+  scripts/linear_cli.py scripts/linear_create_issue.py \
+  scripts/conductor_reconcile.py
+rm -rf conductor gcp-dev scripts/linear_cli.py scripts/linear_create_issue.py \
+  scripts/conductor_reconcile.py
 git checkout HEAD -- .claude-plugin/marketplace.json VERSION .cursor-plugin/plugin.json
 git status                                   # must show no conductor/ or gcp-dev/
 git commit -C <sha>                          # reuse original message
@@ -75,7 +77,7 @@ Add the attribution lines to any rewritten message (e.g. 4c5041c's prefix).
 
 ```bash
 git diff --name-only upstream/main...HEAD \
-  | grep -E '^(conductor/|gcp-dev/|scripts/linear_|\.claude-plugin/marketplace\.json|skills/(stay-on-current-branch|skill-gap-review|goldfish-review)/)' \
+  | grep -E '^(conductor/|gcp-dev/|scripts/(linear_|conductor_)|\.claude-plugin/marketplace\.json|skills/(stay-on-current-branch|skill-gap-review|goldfish-review)/)' \
   && echo LEAK || echo clean
 git diff upstream/main...HEAD -- VERSION .cursor-plugin/plugin.json   # expect empty
 python -m pytest skills/                                              # setup asset tests
