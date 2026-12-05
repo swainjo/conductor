@@ -14,7 +14,7 @@ pick.
 Fork-only paths (from [FORK.md](./FORK.md)):
 
 ```
-conductor/  gcp-dev/  scripts/linear_cli.py  scripts/linear_create_issue.py
+conductor/  gcp-dev/  scripts/linear_cli.py  scripts/linear_create_issue.py  scripts/conductor_reconcile.py
 .claude-plugin/marketplace.json  (gcp-dev entry only)
 ```
 
@@ -87,6 +87,18 @@ After the whole stack: the plugin paths should match the fork, apart from
 ```bash
 git diff origin/main -- skills rules README.md plugin.json
 ```
+
+## CON-9 upstream candidates (not yet picked)
+
+CON-9 adds tracker tooling that is upstream-eligible. These paths are not
+commits on `main` yet, so they are not in the table above. Pick them into a
+PR branch like the others, without the fork-only copies:
+
+- `rules/conductor_tracker_source_of_truth.md`
+- `skills/conductor-setup/scripts/tracker_rule.py`
+- `skills/conductor-setup/assets/scripts/conductor_reconcile.py` (fork copy: `scripts/conductor_reconcile.py`, fork-only)
+- `skills/conductor-setup/assets/github/scripts/github_cli.py`
+- `transition` verb in `skills/conductor-setup/assets/linear/scripts/linear_cli.py` (fork copy: `scripts/linear_cli.py`, fork-only)
 
 ## FORK.md follow-ups (fork-only commit on main)
 
