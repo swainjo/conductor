@@ -14,6 +14,7 @@ to use. Do not commit tokens.
 | **Owner** | `{{OWNER}}` |
 | **Repo** | `{{REPO}}` |
 | **Issue URL** | `https://github.com/{{OWNER}}/{{REPO}}/issues/N` |
+| **Done policy** | `explicit` |
 
 **Transport ladder:** GitHub MCP (when authenticated) → `gh` → ask the human.
 `gh` uses the user's existing GitHub auth (`gh auth status`). Conductor does
@@ -29,10 +30,32 @@ map them here. Leave the table as comments if unused.
 | Work started | Open + `in-progress` (if you use that label) |
 | Agent work complete | Open + `in-review` (if you use that label) |
 | Blocked | Open + `blocked` (if you use that label) |
-| Done | Closed — **only** on explicit user instruction |
+| Done | Closed — **only** on explicit user instruction (or per `Done policy`) |
 
 Do **not** put `Closes #N` on a PR until the user authorizes close. GitHub
-auto-closes the issue on merge when that keyword is present.
+auto-closes the issue on merge when that keyword is present. Under `on-merge`,
+`Closes #N` in the PR body is allowed; if GitHub has already closed the issue
+on merge, the agent only posts the close-out comment.
+
+## Done policy
+
+| Value | Meaning |
+|-------|---------|
+| `explicit` | Default. Closed needs an explicit user instruction in the current session. |
+| `on-merge` | A merged PR authorises Closed when (a) it references the issue, and (b) `gh pr view <n> --json state,mergedAt,baseRefName` shows `state` = `MERGED` and `baseRefName` equal to the default branch from `gh repo view --json defaultBranchRef`. |
+
+A tracker file with no `Done policy` row is read as `explicit`.
+
+## Transition and drift
+
+`scripts/github_cli.py transition <ISSUE> --state <state> [--comment-file PATH
+| --comment TEXT] [--pr URL_OR_SHA] [--allow-backward] [--execute]` moves an
+issue between the canonical states (`triage`, `backlog`, `in-progress`,
+`in-review`, `blocked`, `done`, `obsolete`) and posts the comment in one step.
+Without `--execute` it prints the JSON plan and writes nothing. `--state done`
+requires `--pr`. Moving between `done` and `obsolete` reopens the issue and
+closes it with the new reason. `scripts/conductor_reconcile.py` is a read-only
+drift report.
 
 ## Label taxonomy
 

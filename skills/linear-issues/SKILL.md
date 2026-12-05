@@ -77,7 +77,7 @@ Copy this checklist and complete before coding:
 Linear start:
 - [ ] Issue ID resolved (PREFIX-XXX from conductor/linear.md)
 - [ ] Issue fetched or user pasted acceptance criteria
-- [ ] Status set to In Progress (MCP or user confirms)
+- [ ] Status set to In Progress (`transition --state in-progress`, or MCP)
 - [ ] Branch name includes the lowercase prefix and number (mention mismatch once if not — do not create/rename unless user asks)
 ```
 
@@ -110,8 +110,14 @@ paste the issue title + acceptance criteria.
 
 ### Set In Progress
 
-Move the issue to **In Progress** at start (MCP or remind the user). One status
-change per session is enough.
+Move the issue to **In Progress** at start with the one-shot command (see §3
+*Transition command*), or the equivalent MCP calls, or remind the user:
+
+```text
+python3 scripts/linear_cli.py transition ABC-12 --state in-progress --execute
+```
+
+One status change per session is enough.
 
 ### Prompt prefix (human convention)
 
@@ -131,7 +137,7 @@ Read the prefix from `conductor/linear.md`. Examples below use `ABC-`.
 | Branch | `{prefix}-{num}-{short-slug}` | `abc-12-get-protocol` |
 | Commit subject | `(ABC-XXX)` suffix or prefix | `feat(server): add get_protocol (ABC-12)` |
 | PR title | `ABC-XXX: <imperative summary>` | `ABC-12: Serve get_protocol from the server` |
-| PR body | Link + closes line | issue URL · `Closes ABC-12` |
+| PR body | Link + closes line (`Closes ABC-12` only on explicit user instruction, or per `Done policy`) | issue URL · `Closes ABC-12` |
 
 **Do not** comment on Linear for every file save. Comment only at **milestones**
 (phase done, PR opened, blocked, ready for review).
@@ -141,7 +147,7 @@ Read the prefix from `conductor/linear.md`. Examples below use `ABC-`.
 ```
 Linear finish:
 - [ ] Milestone comment posted (summary, PR URL, how to verify)
-- [ ] Status updated (In Review only once agent code work is done — committed, pushed, tests green; Done only on explicit user instruction)
+- [ ] Status updated (In Review only once agent code work is done — committed, pushed, tests green; Done only on explicit user instruction, or per `Done policy`)
 - [ ] PR title/body include PREFIX-XXX
 ```
 
@@ -159,8 +165,35 @@ Use [reference.md](reference.md) → *Linear comment templates*. Minimum:
 |-----------|---------------|
 | Work started | In Progress |
 | Agent code work done (committed + pushed, checks green, PR open if requested) | In Review |
-| User explicitly says to close / mark Done | Done |
+| User explicitly says to close / mark Done (or per `Done policy`) | Done |
 | Blocked | Blocked + comment explaining blocker |
+
+### Transition command
+
+At each of the points above, move the issue and post the comment in **one
+step** with `transition`. It supersedes calling `set-state` and `comment`
+separately; both stay available.
+
+```text
+python3 scripts/linear_cli.py transition ABC-12 --state in-review \
+  --comment-file finish.md --execute
+```
+
+- Canonical states: `triage`, `backlog`, `in-progress`, `in-review`,
+  `blocked`, `done`, `obsolete`.
+- Without `--execute` it is a dry run that prints the JSON plan; check
+  `allowed` and `reason` first.
+- The comment comes from `--comment-file PATH` (preferred for multiline text) or
+  `--comment TEXT`; an empty comment is an argument error.
+- `--state done` requires `--pr URL_OR_SHA`; the comment gains a
+  `Merged: <pr>` line.
+- Backward moves need `--allow-backward`. Exit codes: `0` ok, `1` refused or
+  argument error, `2` missing credentials.
+- On teams with no Blocked workflow state, `blocked` is carried by a `Blocked`
+  label.
+- Lifecycle gates: move to `in-progress` at session start, to `in-review` once
+  the code work is complete (rules below), to `blocked` when blocked, and to
+  `done` only as the Done policy allows.
 
 **Hard rules (status changes):**
 
@@ -168,9 +201,32 @@ Use [reference.md](reference.md) → *Linear comment templates*. Minimum:
   committed and pushed, tests for the touched surfaces green, finish comment
   posted, and the PR open when one was requested. Never set In Review with
   unpushed work, failing checks, or tasks still in flight.
+When `Done policy` in `conductor/linear.md` is `explicit` (default; a missing
+row counts as `explicit`):
+
 - **Done** requires an **explicit user instruction in the current session**. A
   merged PR, a `Closes PREFIX-XXX` line, or a "Mark Done" plan task is **not**
   authorization — post the finish comment, leave the status at In Review, and ask.
+
+When `Done policy` is `on-merge`: a merged PR authorises Done when (a) it
+references the issue (its id in the PR title or body, or in the head branch
+name), and (b) `gh pr view <n> --json state,mergedAt,baseRefName` shows
+`state` = `MERGED` and `baseRefName` equal to the default branch from
+`gh repo view --json defaultBranchRef`. Then `Closes PREFIX-XXX` is also
+allowed in the PR body, and the agent sets Done with
+`transition --state done --pr <PR_URL> --execute`. Without such a PR, Done
+still needs an explicit user instruction.
+
+### Standing authorisation
+
+For the **active issue only**, moving it to `in-progress`, `in-review` or
+`blocked`, and from `blocked` back to `in-progress`, needs no extra
+confirmation. Use the `transition` command, or the equivalent MCP calls.
+
+- `done` follows `Done policy` (above).
+- **Always ask first:** creating issues, deleting issues, `obsolete`, backward
+  transitions, and any change to an issue other than the active one, including
+  applying `reconcile_candidates` from `scripts/conductor_reconcile.py`.
 
 If the user has not asked for a PR yet, post the finish comment and leave status at
 **In Progress** — move to **In Review** only once the code work above is complete.
@@ -183,7 +239,8 @@ If the user has not asked for a PR yet, post the finish comment and leave status
   Authorize once in claude.ai → Settings → Connectors.
 - If MCP is unavailable, fall back **deterministically**: **Linear MCP →
   `scripts/linear_cli.py` (GraphQL + `LINEAR_API_KEY`) → human convention**.
-  Use `linear_cli.py` for `get-issue`, `list-sub-issues`, `set-state`, `comment`.
+  Use `linear_cli.py` for `get-issue`, `list-sub-issues`, `transition`
+  (preferred for status changes), and the older `set-state` and `comment`.
   Exit `2` = no key (degraded); exit `1` = hard failure. See
   `conductor/linear.md`.
 - **GraphQL fallback for issue creation:**

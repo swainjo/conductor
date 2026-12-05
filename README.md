@@ -224,6 +224,8 @@ components or features by you or anyone on your team.
 -   `conductor/linear.md` (only if you opt in to Linear-first)
 -   `conductor/github.md` (only if you opt in to GitHub-first)
 -   `scripts/linear_cli.py` and `scripts/linear_create_issue.py` (copied when Linear is enabled)
+-   `scripts/github_cli.py` (copied when GitHub is enabled)
+-   `scripts/conductor_reconcile.py` (copied when either tracker is enabled)
 
 ```bash
 /conductor:conductor-setup
@@ -339,8 +341,10 @@ Conductor stays file-based unless the project has `conductor/linear.md`.
 During setup, you can **skip** Linear (default) or **enable** it. Enabling writes
 team identity and a label taxonomy into `conductor/linear.md` and copies:
 
-- `scripts/linear_cli.py` — `get-issue`, `list-sub-issues`, `set-state`, `comment`
+- `scripts/linear_cli.py` — `get-issue`, `list-sub-issues`, `set-state`, `comment`, `transition`
 - `scripts/linear_create_issue.py` — create issues when MCP is unavailable
+- `scripts/conductor_reconcile.py` — read-only drift report (see
+  [Tracker source of truth](#-tracker-source-of-truth))
 
 **Transport ladder:** Linear MCP (Cursor plugin / Claude Linear connector) →
 CLI (`LINEAR_API_KEY`) → ask the user. Conductor does not bundle or authenticate
@@ -351,7 +355,8 @@ When Linear-first is on:
 - New tracks **create or link** a Linear issue. The issue description is the spec.
 - Track folders hold pointer `metadata.json` + `plan.md` only.
 - Implement/review/status use Linear acceptance criteria and Linear issue status.
-- **In Review** only when work is complete; **Done** only on explicit instruction.
+- **In Review** only when work is complete; **Done** only on explicit
+  instruction, or per the `Done policy` field.
 - Label review reads Class / Surface (and optional Domain / Platform / Quality)
   from `linear.md`, not from a built-in product taxonomy.
 
@@ -374,8 +379,9 @@ Do not also keep `conductor/linear.md` — skills halt and ask which to keep.
 
 During setup, you can **skip** (default), **enable Linear-first**, or
 **enable GitHub-first**. Enabling GitHub writes owner/repo and a label
-taxonomy into `conductor/github.md`. It does **not** copy a custom GraphQL
-client; transport is GitHub MCP → `gh` → ask the user.
+taxonomy into `conductor/github.md` and copies `scripts/github_cli.py` (a `gh`
+wrapper) and `scripts/conductor_reconcile.py`. It does **not** copy a custom
+GraphQL client; transport is GitHub MCP → `gh` → ask the user.
 
 When GitHub-first is on:
 
@@ -384,7 +390,8 @@ When GitHub-first is on:
 - Implement/review/status use GitHub acceptance criteria and Open/Closed
   (plus optional workflow labels from `github.md`).
 - **In-review** only when work is complete; **Closed** only on explicit
-  instruction. Do not put `Closes #N` on a PR until then.
+  instruction, or per the `Done policy` field. Do not put `Closes #N` on a PR
+  until then.
 - Label review reads Class / Surface (and optional Domain / Platform / Quality)
   from `github.md`, not from a built-in product taxonomy.
 
@@ -400,6 +407,33 @@ Offline tests:
 ```bash
 uv run --with pytest pytest skills/conductor-setup/tests/ skills/conductor-setup/assets/github/tests/
 ```
+
+--------------------------------------------------------------------------------
+
+## 🧭 Tracker source of truth
+
+When `conductor/linear.md` or `conductor/github.md` exists, the tracker holds
+lifecycle status; `plan.md` markers and `tracks.md` do not.
+
+- **Always-on rule:** `rules/conductor_tracker_source_of_truth.md` tells the
+  agent to read open issues from the tracker before answering "what's next" or
+  "status". Antigravity and Cursor load it from `rules/`. For Claude Code and
+  Gemini CLI, setup offers to write it into `AGENTS.md` / `CLAUDE.md` /
+  `GEMINI.md` with `skills/conductor-setup/scripts/tracker_rule.py install
+  --workspace .` (idempotent, marker-delimited).
+- **One-shot transition:** `scripts/linear_cli.py transition` and
+  `scripts/github_cli.py transition` move an issue between `triage`,
+  `backlog`, `in-progress`, `in-review`, `blocked`, `done` and `obsolete` and
+  post the comment in one step. Without `--execute` they print the JSON plan
+  and write nothing; `--state done` requires `--pr`.
+- **Done policy:** a field in the tracker file. `explicit` (default) needs a
+  user instruction to set Done / Closed; `on-merge` lets a merged PR that
+  references the issue authorise it.
+- **Reconciler:** `python3 scripts/conductor_reconcile.py --workspace .` is
+  read-only. It lists open issues by state and reports drift (merged PRs on
+  open issues, Done issues with open plan tasks, stale or untracked in-progress
+  work). `conductor-status` shows non-empty drift; nothing is applied
+  automatically.
 
 --------------------------------------------------------------------------------
 
