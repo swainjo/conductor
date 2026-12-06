@@ -14,7 +14,7 @@ pick.
 Fork-only paths (from [FORK.md](./FORK.md)):
 
 ```
-conductor/  gcp-dev/  scripts/linear_cli.py  scripts/linear_create_issue.py
+conductor/  gcp-dev/  scripts/linear_cli.py  scripts/linear_create_issue.py  scripts/conductor_reconcile.py
 .claude-plugin/marketplace.json  (gcp-dev entry only)
 ```
 
@@ -62,8 +62,10 @@ git checkout -b pr/<slug> upstream/main     # or the previous PR branch
 git cherry-pick -n <sha>                     # -n: stage, don't commit
 # A "deleted by us" conflict on conductor/... is expected for mixed commits.
 git rm -rq --cached --ignore-unmatch -- conductor gcp-dev \
-  scripts/linear_cli.py scripts/linear_create_issue.py
-rm -rf conductor gcp-dev scripts/linear_cli.py scripts/linear_create_issue.py
+  scripts/linear_cli.py scripts/linear_create_issue.py \
+  scripts/conductor_reconcile.py
+rm -rf conductor gcp-dev scripts/linear_cli.py scripts/linear_create_issue.py \
+  scripts/conductor_reconcile.py
 git checkout HEAD -- .claude-plugin/marketplace.json VERSION .cursor-plugin/plugin.json
 git status                                   # must show no conductor/ or gcp-dev/
 git commit -C <sha>                          # reuse original message
@@ -75,7 +77,7 @@ Add the attribution lines to any rewritten message (e.g. 4c5041c's prefix).
 
 ```bash
 git diff --name-only upstream/main...HEAD \
-  | grep -E '^(conductor/|gcp-dev/|scripts/linear_|\.claude-plugin/marketplace\.json|skills/(stay-on-current-branch|skill-gap-review|goldfish-review)/)' \
+  | grep -E '^(conductor/|gcp-dev/|scripts/(linear_|conductor_)|\.claude-plugin/marketplace\.json|skills/(stay-on-current-branch|skill-gap-review|goldfish-review)/)' \
   && echo LEAK || echo clean
 git diff upstream/main...HEAD -- VERSION .cursor-plugin/plugin.json   # expect empty
 python -m pytest skills/                                              # setup asset tests
@@ -87,6 +89,23 @@ After the whole stack: the plugin paths should match the fork, apart from
 ```bash
 git diff origin/main -- skills rules README.md plugin.json
 ```
+
+## CON-9 upstream candidates (not yet picked)
+
+CON-9 adds tracker tooling that is upstream-eligible (the always-on rule and
+its installer, the `transition` command for both backends, the drift
+reconciler, and the skill, template, README and test changes that go with
+them). These are not commits on `main` yet, so they are not in the table
+above. Do not pick from a hand-kept list; take every path CON-9 changed that
+is not fork-only:
+
+```bash
+git diff --name-only <base>...<CON-9 merge> \
+  | grep -vE '^(conductor/|gcp-dev/|scripts/(linear_|conductor_))'
+```
+
+The root copies `scripts/linear_cli.py` and `scripts/conductor_reconcile.py`
+stay fork-only.
 
 ## FORK.md follow-ups (fork-only commit on main)
 

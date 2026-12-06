@@ -82,7 +82,8 @@ against `spec.md` / `plan.md`. If `conductor/github.md` is also present,
   user explicitly instructs it in the current session. See **linear-issues** §3.
 - **Apply the label delta** from step 6.
 - Confirm the PR title is `PREFIX-XXX: …` and the body links the issue
-  (`Closes PREFIX-XXX`).
+  **without** `Closes PREFIX-XXX` unless the user authorized close (or
+  `Done policy` permits it).
 
 ## What this skill does not do
 

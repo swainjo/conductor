@@ -75,7 +75,7 @@ Copy this checklist and complete before coding:
 GitHub start:
 - [ ] Issue ID resolved (#N from conductor/github.md owner/repo)
 - [ ] Issue fetched or user pasted acceptance criteria
-- [ ] Status: Open; apply in-progress label if github.md defines it
+- [ ] Status: Open; apply in-progress label if github.md defines it (`transition --state in-progress`)
 - [ ] Branch name includes the issue number (mention mismatch once if not — do not create/rename unless user asks)
 ```
 
@@ -110,8 +110,14 @@ criteria.
 ### Set in progress
 
 Keep the issue **Open**. If `github.md` defines an `in-progress` status label,
-apply it at start (`gh issue edit N --add-label in-progress`). One status
-change per session is enough.
+apply it at start with the one-shot command (see §3 *Transition command*):
+
+```text
+python3 scripts/github_cli.py transition 12 --state in-progress --execute
+```
+
+(`gh issue edit N --add-label in-progress` is the manual equivalent.) One
+status change per session is enough.
 
 ### Prompt prefix (human convention)
 
@@ -129,7 +135,7 @@ Read owner/repo from `conductor/github.md`.
 | Branch | `{n}-{short-slug}` | `12-get-protocol` |
 | Commit subject | `(#N)` suffix or prefix | `feat(server): add get_protocol (#12)` |
 | PR title | `#N: <imperative summary>` | `#12: Serve get_protocol from the server` |
-| PR body | Link the issue URL. Do **not** put `Closes #N` until the user authorizes close. |
+| PR body | Link the issue URL. Do **not** put `Closes #N` until the user authorizes close (or `Done policy` permits it). |
 
 **Do not** comment on the issue for every file save. Comment only at
 **milestones** (phase done, PR opened, blocked, ready for review).
@@ -139,8 +145,8 @@ Read owner/repo from `conductor/github.md`.
 ```
 GitHub finish:
 - [ ] Milestone comment posted (summary, PR URL, how to verify)
-- [ ] Status updated (in-review label only once agent code work is done — committed, pushed, tests green; Closed only on explicit user instruction)
-- [ ] PR title/body include #N; no Closes #N unless the user authorized close
+- [ ] Status updated (in-review label only once agent code work is done — committed, pushed, tests green; Closed only on explicit user instruction, or per `Done policy`)
+- [ ] PR title/body include #N; no Closes #N unless the user authorized close (or per `Done policy`)
 ```
 
 ### Comment template
@@ -157,8 +163,45 @@ Use [reference.md](reference.md) → *GitHub comment templates*. Minimum:
 |-----------|--------|
 | Work started | Open (+ `in-progress` if defined) |
 | Agent code work done (committed + pushed, checks green, PR open if requested) | Open (+ `in-review` if defined) |
-| User explicitly says to close / mark Done | Closed |
+| User explicitly says to close / mark Done (or per `Done policy`) | Closed |
 | Blocked | Open + `blocked` (if defined) + comment explaining blocker |
+
+### Transition command
+
+At each of the points above, move the issue and post the comment in **one
+step** with `transition`. It supersedes separate `gh issue edit`, `gh issue
+close` and `gh issue comment` calls, which stay available.
+
+```text
+python3 scripts/github_cli.py transition 12 --state in-review \
+  --comment-file finish.md --execute
+```
+
+- `<ISSUE>` is `12`, `#12` or `owner/repo#12`.
+- Canonical states: `triage`, `backlog`, `in-progress`, `in-review`,
+  `blocked`, `done`, `obsolete`. A status label must exist in the repo for the
+  target to be available.
+- Without `--execute` it is a dry run that prints the JSON plan; check
+  `allowed` and `reason` first.
+- The comment comes from `--comment-file PATH` (preferred for multiline text) or
+  `--comment TEXT`; an empty comment is an argument error.
+- `--state done` requires `--pr URL_OR_SHA`; the comment gains a
+  `Merged: <pr>` line (with no comment, the body is exactly `Merged: <pr>`).
+  Moving between `done` and `obsolete` reopens the issue and closes it with
+  the new reason.
+- `triage` is treated as `backlog`.
+- Status labels are optional in a repo. Without the target's label,
+  `transition` is refused and the comment is **not** posted. If the repo has
+  no status labels, post the milestone comment with
+  `gh issue comment N --body-file F`, and use `transition` only for `done`
+  and `obsolete`.
+- Backward moves need `--allow-backward`; leaving `done` or `obsolete` counts
+  as backward.
+- Exit codes: `0` ok; `1` argument error, issue not found, refused, or a failed
+  write; `2` missing credentials.
+- Lifecycle gates: move to `in-progress` at session start, to `in-review` once
+  the code work is complete (rules below), to `blocked` when blocked, and to
+  `done` only as the Done policy allows.
 
 **Hard rules (status changes):**
 
@@ -166,11 +209,37 @@ Use [reference.md](reference.md) → *GitHub comment templates*. Minimum:
   committed and pushed, tests for the touched surfaces green, finish comment
   posted, and the PR open when one was requested. Never apply `in-review` with
   unpushed work, failing checks, or tasks still in flight.
+
+When `Done policy` in `conductor/github.md` is `explicit` (default; a missing
+row counts as `explicit`):
+
 - **Closed** requires an **explicit user instruction in the current session**. A
   merged PR, a `Closes #N` line, or a "Mark Done" plan task is **not**
   authorization — post the finish comment, leave the issue **open**, and ask.
 - Do **not** put `Closes #N` in the PR body until that explicit instruction.
   GitHub auto-closes the issue on merge when that keyword is present.
+
+When `Done policy` is `on-merge`: a merged PR authorises Closed when (a) it
+references the issue (`#N` in the PR title or body, not preceded by a word
+character or `/` and not followed by a letter or digit; or a `/`-separated
+segment of the head branch equals `N` or starts with `N-`), and (b) `gh pr view <n> --json state,mergedAt,baseRefName` shows
+`state` = `MERGED` and `baseRefName` equal to the default branch from
+`gh repo view --json defaultBranchRef`. Then `Closes #N` is also allowed in the
+PR body. If GitHub has already closed the issue on merge, post only the
+close-out comment; otherwise close with
+`transition --state done --pr <PR_URL> --execute`. Without such a PR, Closed
+still needs an explicit user instruction.
+
+### Standing authorisation
+
+For the **active issue only**, moving it to `in-progress`, `in-review` or
+`blocked`, and from `blocked` back to `in-progress`, needs no extra
+confirmation. Use the `transition` command, or the equivalent MCP calls.
+
+- `done` follows `Done policy` (above).
+- **Always ask first:** creating issues, deleting issues, `obsolete`, backward
+  transitions, and any change to an issue other than the active one, including
+  applying `reconcile_candidates` from `scripts/conductor_reconcile.py`.
 
 If the user has not asked for a PR yet, post the finish comment and leave the
 issue **open**.
@@ -179,6 +248,7 @@ issue **open**.
 
 - **Cursor:** GitHub MCP when authenticated.
 - **`gh`:** `gh issue view|create|edit|comment`, `gh issue create --parent N`.
+  For status changes prefer `scripts/github_cli.py transition` (a `gh` wrapper).
   Prefer `--json parent,subIssues,subIssuesSummary,state,labels,url,title,body`.
 - If MCP is unavailable, fall back **deterministically**: **GitHub MCP → `gh` →
   human convention**.
