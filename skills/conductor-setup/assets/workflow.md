@@ -268,6 +268,101 @@ close out the track cleanly:
 5.  **Product Definition Checked:** Review `conductor/product.md` and update it
     when the track closes an epic or changes product capabilities.
 
+## Execution Mode Selection
+
+Before implementing a track, evaluate write-set coupling and score the work so
+execution uses the simplest mode that fits (`sequential`, `swarm`,
+`epic-governor`, or `teamwork`). Plans generated for any mode retain standard
+`- [ ]` task checkboxes so `conductor-status` and reconciler tooling track
+progress consistently.
+
+### Write-Set Coupling Classes
+
+Classify the atomic work units before routing:
+
+| Coupling Class | Definition | Routing Implication |
+| :--- | :--- | :--- |
+| **`Disjoint`** | Units touch separate files/modules with stable or frozen interfaces. | Strong candidate for **`swarm`** parallel authors (or **`epic-governor`** across separate sub-issues). |
+| **`Interface-Coupled`** | Units can run in parallel *after* a shared contract, schema, or API boundary is agreed on. | Lock the contract first in **`sequential`**, then fan out with **`swarm`**, or let **`teamwork`** / **`epic-governor`** sequence the phases. |
+| **`Tightly Coupled`** | Units repeatedly mutate the same core files or require iterative trial-and-error in one loop. | Keep in **`sequential`** (parallel authors will thrash and create merge conflicts). |
+
+### 5-Axis Decision Rubric (1–3 Scale)
+
+Score each dimension from `1` (Low) to `3` (High) during pre-flight triage:
+
+| Dimension | 1 — Low | 2 — Medium | 3 — High |
+| :--- | :--- | :--- | :--- |
+| **Requirement Ambiguity** | Crystal clear; spec or repro already known (favors **`sequential`**) | Clear goal with well-understood slices (favors **`swarm`** / **`epic-governor`**) | Open-ended; needs discovery & scoping interview (favors **`teamwork`**) |
+| **Parallelizability** | 1–2 sequential tracks or shared hot files (favors **`sequential`**) | `>= 3` clean, disjoint slices or author + verifier split (favors **`swarm`** / **`epic-governor`**) | Mixed parallel + sequential phases across milestones or sub-issues (favors **`teamwork`** / **`epic-governor`**) |
+| **Scope & Horizon** | Minutes to ~1–2 hours; single PR/issue (favors **`sequential`**) | Hours; multiple parallel slices or coordinated sub-issues (favors **`swarm`** / **`epic-governor`**) | Hours to days; multi-milestone or cross-cutting rewrite (favors **`teamwork`** / **`epic-governor`**) |
+| **Verification Rigor** | Standard build + unit test loop (favors **`sequential`**) | Dedicated verifier(s) checking parallel authors (favors **`swarm`**) | Formal TDD, milestone reviews, and multi-role audit gates (favors **`teamwork`** / **`epic-governor`**) |
+| **Desired Oversight** | Interactive turn-by-turn steering (favors **`sequential`**) | Live board visibility and direct coordinator/worker steering (favors **`swarm`** / **`epic-governor`**) | Hands-off execution with periodic milestone check-ins (favors **`teamwork`**) |
+
+### Deterministic Routing Rules
+
+1.  **`sequential` (default; host Orchestrator / single thread):** Use by
+    default unless a clear multi-agent trigger below is met, or whenever work
+    is `Tightly Coupled` or fits cleanly in a single PR/thread.
+2.  **`swarm`:** Route to `swarm` when requirements are clear/locked, **and**
+    the work decomposes into **`>= 3` mostly disjoint units** (or clearly
+    benefits from separate author + independent verifier roles, ~1 verifier per
+    2–4 authors), **and** direct board/worker control is desired. Lock shared
+    contracts first if units are `Interface-Coupled`.
+3.  **`epic-governor`:** Route to `epic-governor` when executing a parent epic
+    that spans multiple sub-issues or wave dependencies. **Prerequisite:** a
+    parent epic track must exist in `conductor/tracks/*/metadata.json` before
+    execution or handoff.
+4.  **`teamwork`:** Route to `teamwork` when scope spans a multi-milestone /
+    long horizon, **or** requirements have high ambiguity requiring a structured
+    upfront scoping interview, **or** risk warrants formal multi-role audit
+    gates.
+    -   **`[skip-interview]` rule:** Pass `[skip-interview]` **ONLY** when
+        Stages 1–2 (or prior specification) already produced a signed-off,
+        unambiguous spec with explicit acceptance criteria.
+
+### Mid-Flight Escalation & Downgrade Rules
+
+Re-route mid-flight when implementation reality invalidates initial
+assumptions:
+
+| Transition | Trigger | Action |
+| :--- | :--- | :--- |
+| **`sequential -> swarm`** | Initial exploration uncovers `>= 3` independent bug fixes, modules, or test suites with disjoint write sets. | Freeze the shared interface in `sequential`, define the Worker Roster (plus verifier/channel plan if needed), and launch `swarm`. |
+| **`sequential -> teamwork`** | Task expands into an architectural overhaul or multi-milestone effort with unresolved product/design questions. | Stop coding; capture findings and open decisions in a brief and hand off to `teamwork`. |
+| **`teamwork -> swarm`** | `teamwork` (or planning) completes design/spec lock, leaving clean parallel implementation tracks you want to steer live. | Convert the locked spec into disjoint worker briefs with explicit Done Gates and execute via `swarm`. |
+| **`swarm -> sequential`** | Parallel slices turn out to be tightly coupled around a single core abstraction or hot file. | Land completed slices, shut down the swarm, and finish the bottleneck in `sequential`. |
+
+### Guardrails and Anti-Patterns
+
+-   **Never swarm a single hot file:** Two workers editing the same file is a
+    design defect in the plan, not something to resolve at runtime.
+-   **Never pass `[skip-interview]` with a thin or unlocked spec:** Skipping
+    `teamwork`'s scoping interview without locked acceptance criteria amplifies
+    misalignment across long autonomous runs.
+-   **Never spawn `teamwork` for small tasks:** A quick bug fix or
+    single-module feature incurs unnecessary orchestration overhead and quota
+    burn.
+-   **Never over-split channels or workers:** Size a swarm to the actual number
+    of independently executable tracks; only add separate channels when `> 8`
+    workers or `>= 2` independent work areas exist.
+-   **Never enter multi-agent modes without an explicit Done Gate:** Require
+    concrete automated tests, build/lint checks, or verifiable deliverables
+    before launching `swarm`, `epic-governor`, or `teamwork`.
+-   **Never skip the final review gate:** Every mode must pass through the
+    project's review gate (`conductor-review`, `linear-review`, or
+    `github-review`) before closing.
+
+### Close-Out Invariant
+
+Selecting `swarm`, `epic-governor`, or `teamwork` never bypasses Conductor
+close-out. Every non-sequential mode **must** still execute
+`### Finishing a Track`: confirm all `plan.md` tasks are `[x]`, pass all
+`### Quality Gates` (including the changelog entry check where applicable),
+update linked issues per `Done policy` (or `conductor/tracks.md` in file-based
+mode), archive the track to `conductor/archive/<track_id>/` when `Done policy`
+permits closing, and check/update `conductor/product.md` when closing an epic or
+changing product capabilities.
+
 ## Development Commands
 
 **AI AGENT INSTRUCTION: This section should be adapted to the project's specific
