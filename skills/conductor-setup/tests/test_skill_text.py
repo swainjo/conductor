@@ -127,3 +127,102 @@ def test_readme_documents_tech_stack_log_and_migration():
     assert "now is" in readme
     assert "[Tech Stack Log](./tech-stack-log.md)" in readme
     assert "Migrating an existing `tech-stack.md`" in readme
+
+
+def test_execution_modes_reference_exists_and_is_on_demand_only():
+    """CON-29: execution-modes.md exists and stays out of default loads."""
+    ref = (
+        SKILLS
+        / "conductor-new-track"
+        / "references"
+        / "execution-modes.md"
+    )
+    assert ref.is_file(), f"missing reference: {ref}"
+
+    ref_text = ref.read_text(encoding="utf-8")
+    assert "Strictly On-Demand Reference" in ref_text
+    for term in (
+        "sequential",
+        "swarm",
+        "epic-governor",
+        "teamwork",
+        "teamwork [skip-interview]",
+        "Orchestrator",
+        "/swarm",
+        "/teamwork",
+        "Claude Code",
+        "Cursor",
+        "Gemini CLI",
+        "Pre-Flight Triage",
+        "- [ ]",
+        "### Finishing a Track",
+    ):
+        assert term in ref_text
+
+    for skill in (
+        "conductor-implement",
+        "conductor-review",
+        "conductor-status",
+        "goldfish-review",
+    ):
+        text = _read(skill, "SKILL.md")
+        assert "execution-modes.md" not in text, skill
+
+    new_track = _read("conductor-new-track", "SKILL.md")
+    default_load_part = new_track.split("### 2.1a", 1)[0]
+    assert "execution-modes.md" not in default_load_part
+    assert "on-demand only" in new_track
+
+
+def test_new_track_skill_covers_execution_modes_and_checkboxes():
+    """CON-27: conductor-new-track covers modes, checkboxes, no auto-run."""
+    text = _read("conductor-new-track", "SKILL.md")
+    assert "## Execution Mode Selection" in text
+    assert "## Execution Mode" in text
+    for mode in (
+        "sequential",
+        "swarm",
+        "epic-governor",
+        "teamwork",
+        "[skip-interview]",
+    ):
+        assert mode in text
+    assert "retain standard `- [ ]` task checkboxes" in text
+    assert "single-choice" in text
+    assert "conductor/tracks/*/metadata.json" in text
+    assert "Never silently invoke `/swarm` or `/teamwork`." in text
+    assert "Finishing a Track" in text
+
+
+def test_implement_skill_checks_execution_mode_and_confirms_override():
+    """CON-28: conductor-implement checks mode and pauses before editing."""
+    text = _read("conductor-implement", "SKILL.md")
+    assert "## Execution Mode" in text
+    assert "Selected Mode" in text
+    assert "`Orchestrator`" in text
+    assert "`/swarm`" in text
+    assert "`/teamwork`" in text
+    assert "single-choice confirmation question" in text
+    assert "Pause before editing any code" in text
+    assert "Override:" in text
+    assert "Unrecognized `Selected Mode`" in text
+    assert "silently invoke `/swarm` or `/teamwork`" in text
+    assert "### Finishing a Track" in text
+
+
+def test_readme_documents_execution_mode_selection():
+    """CON-30: README documents execution-mode selection and pairings."""
+    readme = (SKILLS.parent / "README.md").read_text(encoding="utf-8")
+    for expected in (
+        "Execution Mode Selection",
+        "## Execution Mode",
+        "Orchestrator",
+        "`sequential`",
+        "`/swarm`",
+        "`epic-governor`",
+        "`/teamwork`",
+        "`[skip-interview]`",
+        "skills/conductor-new-track/references/execution-modes.md",
+        "Finishing a Track",
+    ):
+        assert expected in readme

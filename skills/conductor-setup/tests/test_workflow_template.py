@@ -1,4 +1,4 @@
-"""Offline checks for the workflow.md setup template (CON-32)."""
+"""Offline checks for the workflow.md setup template (CON-32, CON-26)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ _REQUIRED_HEADINGS = (
     "### Phase Completion Verification and Checkpointing Protocol",
     "### Quality Gates",
     "### Finishing a Track",
+    "## Execution Mode Selection",
     "## Definition of Done",
 )
 
@@ -117,3 +118,74 @@ def test_workflow_changelog_in_quality_gates_and_definition_of_done() -> None:
 
     assert expected_gate in quality_gates
     assert expected_dod in definition_of_done
+
+
+def test_workflow_execution_mode_selection_modes_and_coupling() -> None:
+    """Execution Mode Selection defines canonical modes and coupling."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    section = _section(text, "## Execution Mode Selection")
+
+    for mode in ("sequential", "swarm", "epic-governor", "teamwork"):
+        assert f"`{mode}`" in section
+    assert "`[skip-interview]`" in section
+
+    for coupling in ("Disjoint", "Interface-Coupled", "Tightly Coupled"):
+        assert f"`{coupling}`" in section
+
+    assert "`- [ ]`" in section
+
+
+def test_workflow_execution_mode_rubric_and_routing() -> None:
+    """Execution Mode Selection includes the 5-axis rubric and routing."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    section = _section(text, "## Execution Mode Selection")
+
+    rubric_dimensions = (
+        "Requirement Ambiguity",
+        "Parallelizability",
+        "Scope & Horizon",
+        "Verification Rigor",
+        "Desired Oversight",
+    )
+    for dimension in rubric_dimensions:
+        assert dimension in section
+    assert "1–3 Scale" in section
+
+    routing = _section(section, "### Deterministic Routing Rules")
+    assert "conductor/tracks/*/metadata.json" in routing
+    assert "[skip-interview]" in routing
+    assert "Stages 1–2" in routing
+    assert "explicit acceptance criteria" in routing
+
+
+def test_workflow_execution_mode_escalation_guardrails_and_close_out() -> None:
+    """Execution Mode Selection covers transitions, guardrails, close-out."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    section = _section(text, "## Execution Mode Selection")
+
+    transitions = _section(
+        section, "### Mid-Flight Escalation & Downgrade Rules"
+    )
+    for rule in (
+        "`sequential -> swarm`",
+        "`sequential -> teamwork`",
+        "`teamwork -> swarm`",
+        "`swarm -> sequential`",
+    ):
+        assert rule in transitions
+
+    guardrails = _section(section, "### Guardrails and Anti-Patterns")
+    assert "Never swarm a single hot file" in guardrails
+    assert "Never pass `[skip-interview]` with a thin or unlocked spec" in (
+        guardrails
+    )
+    assert "Never spawn `teamwork` for small tasks" in guardrails
+    assert "Never over-split channels or workers" in guardrails
+    assert "Done Gate" in guardrails
+    assert "review gate" in guardrails
+
+    close_out = _section(section, "### Close-Out Invariant")
+    assert "### Finishing a Track" in close_out
+    assert "### Quality Gates" in close_out
+    assert "Done policy" in close_out
+    assert "conductor/archive/<track_id>/" in close_out
