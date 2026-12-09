@@ -72,8 +72,9 @@ def lin(
     updated: str = "2026-12-04T00:00:00Z",
     labels: Optional[list] = None,
     title: Optional[str] = None,
+    children: Optional[list] = None,
 ) -> dict:
-    return {
+    node = {
         "identifier": ident,
         "title": title or f"Title {ident}",
         "url": f"https://linear.app/x/issue/{ident}",
@@ -81,6 +82,9 @@ def lin(
         "state": {"name": state, "type": stype},
         "labels": {"nodes": [{"name": n} for n in (labels or [])]},
     }
+    if children is not None:
+        node["children"] = {"nodes": [{"id": c} for c in children]}
+    return node
 
 
 def pr(
@@ -907,8 +911,10 @@ def test_output_has_all_keys(tmp_path, env, capsys):
         "reconcile_candidates",
         "merged_but_active",
         "done_with_open_plan",
+        "finished_track_not_archived",
         "stale_in_progress",
         "in_progress_without_track",
+        "epics_without_track",
         "track_without_issue",
     }
     assert r["prs_available"] is True and r["truncated"] is False
@@ -1231,3 +1237,173 @@ def test_s7_bad_pr_list_shape_linear_not_available(
     r = report(make_ws(tmp_path), capsys)
     assert r["prs_available"] is False
     assert r["reconcile_candidates"] == [] and r["merged_but_active"] == []
+
+
+# --------------------------------------------------------------- CON-31 drift
+
+
+def test_con31_done_and_canceled_tracks_in_active_are_unarchived(
+    tmp_path, env, capsys
+):
+    env.open_issues = [lin("CON-3", "In Progress")]
+    env.lookups["CON-5"] = lin("CON-5", "Done", "completed")
+    env.lookups["CON-6"] = lin("CON-6", "Canceled", "canceled")
+    env.lookups["CON-7"] = lin("CON-7", "Done", "completed")
+    tracks = {
+        "dir-con-3": ({"track_id": "t-con-3", "linear": "CON-3"}, "- [ ] x\n"),
+        "dir-con-5": ({"track_id": "t-con-5", "linear": "CON-5"}, "- [x] a\n"),
+        "dir-con-6": (
+            {"track_id": "t-con-6", "linear": "CON-6"},
+            "- [ ] open\n",
+        ),
+    }
+    archive = {
+        "dir-con-7": ({"track_id": "t-con-7", "linear": "CON-7"}, "- [x] a\n")
+    }
+    r = report(make_ws(tmp_path, tracks=tracks, archive=archive), capsys)
+    by_id = {item["id"]: item for item in r["finished_track_not_archived"]}
+    assert set(by_id) == {"CON-5", "CON-6"}
+    assert by_id["CON-5"] == {
+        "id": "CON-5",
+        "title": "Title CON-5",
+        "url": "https://linear.app/x/issue/CON-5",
+        "track_id": "t-con-5",
+        "state": "done",
+        "command": (
+            "git mv conductor/tracks/dir-con-5 conductor/archive/dir-con-5"
+        ),
+    }
+    assert by_id["CON-6"]["state"] == "obsolete"
+    assert (
+        by_id["CON-6"]["command"]
+        == "git mv conductor/tracks/dir-con-6 conductor/archive/dir-con-6"
+    )
+    assert r["done_with_open_plan"] == []
+
+
+def test_con31_done_with_open_plan_appears_in_both_lists(tmp_path, env, capsys):
+    env.lookups["CON-5"] = lin("CON-5", "Done", "completed")
+    tracks = {
+        "dir-con-5": (
+            {"track_id": "t-con-5", "linear": "CON-5"},
+            "- [x] a\n- [ ] left\n",
+        )
+    }
+    r = report(make_ws(tmp_path, tracks=tracks), capsys)
+    assert ids(r["done_with_open_plan"]) == ["CON-5"]
+    assert ids(r["finished_track_not_archived"]) == ["CON-5"]
+
+
+def test_con31_github_closed_tracks_unarchived(tmp_path, env, capsys):
+    env.gh_views["7"] = {
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "T7",
+        "url": "u7",
+    }
+    env.gh_views["8"] = {
+        "state": "CLOSED",
+        "stateReason": "NOT_PLANNED",
+        "title": "T8",
+        "url": "u8",
+    }
+    tracks = {
+        "dir-7": ({"track_id": "t7", "github": "#7"}, "- [x] a\n"),
+        "dir-8": ({"track_id": "t8", "github": "#8"}, "- [ ] left\n"),
+    }
+    r = report(make_ws(tmp_path, backend="github", tracks=tracks), capsys)
+    by_id = {item["id"]: item for item in r["finished_track_not_archived"]}
+    assert set(by_id) == {"#7", "#8"}
+    assert by_id["#7"]["state"] == "done"
+    assert (
+        by_id["#7"]["command"]
+        == "git mv conductor/tracks/dir-7 conductor/archive/dir-7"
+    )
+    assert by_id["#8"]["state"] == "obsolete"
+    assert r["done_with_open_plan"] == []
+
+
+def test_con31_epics_without_track_linear(tmp_path, env, capsys):
+    env.open_issues = [
+        lin("CON-10", "In Progress", children=["c1"]),
+        lin("CON-11", "In Progress", children=["c2"]),
+        lin("CON-12", "Backlog", "unstarted", children=["c3"]),
+        lin("CON-13", "In Review", "started", children=["c4"]),
+        lin("CON-14", "In Progress", labels=["Blocked"], children=["c5"]),
+        lin("CON-15", "In Progress", children=[]),
+        lin("CON-16", "In Progress"),
+    ]
+    tracks = {
+        "epic-11": ({"track_id": "epic-11", "linear": "CON-11"}, "- [ ] a\n"),
+        # Mentioning (CON-10) in another track's heading is NOT an epic track.
+        "sub-work": (
+            {"track_id": "sub-work", "linear": "CON-16"},
+            "## Phase 1 (CON-10)\n- [ ] sub\n",
+        ),
+    }
+    r = report(make_ws(tmp_path, tracks=tracks), capsys)
+    assert ids(r["epics_without_track"]) == ["CON-10"]
+    assert r["epics_without_track"][0]["track_id"] == "sub-work"
+    # CON-10 has track_id="sub-work" via heading_scopes, so it is absent from
+    # in_progress_without_track yet STILL flagged by epics_without_track.
+    # Non-epic CON-15 is in in_progress_without_track, not epics_without_track.
+    assert ids(r["in_progress_without_track"]) == ["CON-13", "CON-15"]
+
+
+def test_con31_epics_without_track_github_and_query_shape(
+    tmp_path, env, capsys
+):
+    env.gh_issues = [
+        {
+            "number": 20,
+            "title": "Epic A",
+            "url": "u20",
+            "updatedAt": "2026-12-04T00:00:00Z",
+            "labels": [{"name": "in-progress"}],
+            "subIssues": [{"number": 21}],
+        },
+        {
+            "number": 22,
+            "title": "Epic B",
+            "url": "u22",
+            "updatedAt": "2026-12-04T00:00:00Z",
+            "labels": [{"name": "in-progress"}],
+            "subIssuesSummary": {"total": 2},
+        },
+        {
+            "number": 23,
+            "title": "Non-epic",
+            "url": "u23",
+            "updatedAt": "2026-12-04T00:00:00Z",
+            "labels": [{"name": "in-progress"}],
+        },
+    ]
+    tracks = {"t22": ({"track_id": "t22", "github": "22"}, "- [ ] x\n")}
+    r = report(make_ws(tmp_path, backend="github", tracks=tracks), capsys)
+    assert ids(r["epics_without_track"]) == ["#20"]
+    issue_list_call = next(
+        c for c in env.gh_calls if c[1:3] == ["issue", "list"]
+    )
+    json_fields = issue_list_call[issue_list_call.index("--json") + 1]
+    assert json_fields == "number,title,url,labels,updatedAt"
+
+
+def test_con31_linear_query_complexity_and_readonly(tmp_path, env, capsys):
+    env.open_issues = [lin("CON-10", "In Progress", children=["c1"])]
+    env.lookups["CON-5"] = lin("CON-5", "Done", "completed")
+    n, t = track("CON-5", "- [x] a\n")
+    ws = make_ws(tmp_path, tracks={n: t})
+    before = sorted(str(p) for p in ws.rglob("*"))
+    contents = {p: p.read_text() for p in ws.rglob("*") if p.is_file()}
+
+    r = report(ws, capsys)
+    assert ids(r["finished_track_not_archived"]) == ["CON-5"]
+    assert ids(r["epics_without_track"]) == ["CON-10"]
+
+    issues_query = json.loads(env.gql_bodies[0])["query"]
+    lookup_query = json.loads(env.gql_bodies[1])["query"]
+    assert "children(first: 1) { nodes { id } }" in issues_query
+    assert "children" not in lookup_query
+    assert all("mutation" not in b for b in env.gql_bodies)
+    assert sorted(str(p) for p in ws.rglob("*")) == before
+    assert {p: p.read_text() for p in ws.rglob("*") if p.is_file()} == contents

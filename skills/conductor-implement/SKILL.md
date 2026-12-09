@@ -120,11 +120,14 @@ Adhere to this sequence to execute the selected track.
     -   After all tasks are completed, update the track status to `[x]` in the **Tracks Registry** **if that file is in use**.
     -   **Linear-first:** follow **linear-issues** §3 — finish comment; **In Review**
         only when work is committed, pushed, tests green, and the PR is open if
-        requested; **Done** only on explicit user instruction in this session.
+        requested; **Done** only when authorized by `Done policy` (`on-merge`
+        with a qualifying merged PR, or explicit user instruction in this
+        session).
     -   **GitHub-first:** follow **github-issues** §3 — finish comment; `in-review`
         label only when work is committed, pushed, tests green, and the PR is
-        open if requested; **Closed** only on explicit user instruction; no
-        `Closes #N` until then.
+        open if requested; **Closed** only when authorized by `Done policy`
+        (`on-merge` with a qualifying merged PR, or explicit user instruction in
+        this session); no `Closes #N` until then.
     -   If you updated `tracks.md`, stage it and commit: `chore(conductor): Mark track '<track_description>' as complete`.
     -   Announce that the track is fully complete.
 
@@ -176,5 +179,14 @@ Once the track is marked as complete and project documentation is synchronized, 
 1.  **Summary:** Present a summary of the implementation (e.g., tasks completed, documentation updated).
 2.  **Proactive Suggestion:** Ask the user if they would like to perform a formal code review of the completed track right now using a **Yes/No question**.
 3.  **Internal Handoff:**
-    -   If the user agrees, you MUST use the `conductor-review` skill to begin the review process for the recently completed track.
-    -   If the user declines, inform them they can run a review later by using the `conductor-review` skill directly.
+    -   If the user agrees, you MUST use the `conductor-review` skill to begin the review process for the recently completed track (which handles track archival in §3.3).
+    -   If the user declines or defers review, inform them they can run a review later by using the `conductor-review` skill directly, and proceed to Step 4.
+4.  **Archive Track (explicit close-out step when closing directly without review):**
+    -   Runs **only** when the user declined/deferred `conductor-review` **AND** `Done policy` permits closing:
+        -   **File-based mode** (neither `conductor/linear.md` nor `conductor/github.md` exists), **OR**
+        -   **Tracker-backed mode** where the user explicitly instructed closing/Done in this session, `Done policy` is `on-merge` with a qualifying merged PR referencing the issue, or the linked issue is already Done or Canceled/Closed.
+    -   When permitted:
+        -   Run `mkdir -p conductor/archive && git mv conductor/tracks/<dir_name> conductor/archive/<dir_name>` using the actual directory name `<dir_name>`.
+        -   Update `conductor/tracks.md` (remove the track entry) **only** in file-based mode (or if `tracks.md` contains an entry for that track).
+        -   Stage changes and commit with message: `chore(conductor): Archive track '<track_id>'`.
+    -   Otherwise, leave the track under `conductor/tracks/<dir_name>/` and explain why archival waits (deferred to `conductor-review` §3.3 or waiting until `Done policy` allows closing the linked issue).

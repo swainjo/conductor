@@ -93,12 +93,26 @@ Follow this sequence to provide a status overview.
     -   **Tasks (total):** The total number of tasks.
     -   **Progress:** The overall progress of the plan, presented as tasks_completed/tasks_total (percentage_completed%).
 
+### 2.3a Finished Tracks Not Archived
+
+Runs in **all** modes, including **file-only mode** (no `conductor/linear.md` or `conductor/github.md` required).
+
+1.  **Scan Active Track Directories:** Inspect subdirectories directly under `conductor/tracks/` only (ignore regular files such as `.gitkeep`; ignore `conductor/archive/`).
+2.  **Detect Finished Tracks:** Flag each subdirectory `<dir_name>` that looks finished by either rule:
+    -   Its `plan.md` has **at least one `[x]` task box** (`- [x]`) **and zero `[ ]` or `[~]` task boxes** (do not flag missing, empty, or uninitialized `plan.md` files with no `[x]` boxes); **OR**
+    -   (When `conductor/linear.md` or `conductor/github.md` exists) the issue linked in `metadata.json` is **Done** or **Canceled/Closed**.
+3.  **Report Each Match:** List the track under a **"Finished Tracks Not Archived"** section, say `"archive this track"`, and print the exact move command using the actual directory name `<dir_name>`:
+    ```bash
+    mkdir -p conductor/archive && git mv conductor/tracks/<dir_name> conductor/archive/<dir_name>
+    ```
+    Do **not** run the move automatically from `conductor-status`.
+
 ### 2.4 Drift (tracker-backed projects)
 
 Runs only when `conductor/linear.md` or `conductor/github.md` exists. This step
 is additive: do not change the output of the steps above.
 
 1.  **Run the reconciler:** If `scripts/conductor_reconcile.py` exists, run `python3 scripts/conductor_reconcile.py --workspace .`. It is read-only and prints one JSON object.
-2.  **Report drift:** If any of these keys is non-empty, add a "Drift" section listing each item under its key: `reconcile_candidates`, `merged_but_active`, `done_with_open_plan`, `stale_in_progress`, `in_progress_without_track`, `track_without_issue`. Show the item's `command` where present. Do **not** run any command or change any issue; applying a `reconcile_candidates` command needs the user's confirmation.
+2.  **Report drift:** If any of these keys is non-empty, add a "Drift" section listing each item under its key: `reconcile_candidates`, `merged_but_active`, `done_with_open_plan`, `finished_track_not_archived`, `stale_in_progress`, `in_progress_without_track`, `epics_without_track`, `track_without_issue`. Show the item's `command` where present. Do **not** run any command or change any issue; applying a `reconcile_candidates` command needs the user's confirmation.
 3.  **Coverage notes:** If `prs_available` is `false`, say merged-PR drift was not checked (`gh` unavailable). If `truncated` is `true`, say only the first 250 open issues were checked.
 4.  **No drift or no script:** If every drift key is empty, add nothing. If the script is absent or exits non-zero, say so in one line and continue.

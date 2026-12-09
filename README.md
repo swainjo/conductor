@@ -274,12 +274,16 @@ unit of work. Conductor helps you generate two critical artifacts:
 
 Once you approve the plan, run `/conductor:conductor-implement`. Your coding
 agent then works through the `plan.md` file, checking off tasks as it completes
-them.
+them. When closing a track directly without running a review (or at the end of
+`/conductor:conductor-review`), Conductor archives the finished track directory
+to `conductor/archive/<track_id>/` as an engine step — following `Done policy`
+in tracker-backed projects.
 
 **Updated Artifacts:**
 
--   `conductor/tracks.md` (Status updates)
+-   `conductor/tracks.md` (Status updates when file-based)
 -   `conductor/tracks/<track_id>/plan.md` (Status updates)
+-   `conductor/archive/<track_id>/` (Archived on close-out when permitted)
 -   Project context files (Synchronized on completion)
 
 ```bash
@@ -326,11 +330,11 @@ Command                          | Description                                  
 :------------------------------- | :-------------------------------------------------------------------------------------- | :------------------
 `/conductor:conductor-setup`     | Scaffolds the project and sets up the Conductor environment. Run this once per project. | `conductor/product.md`<br>`conductor/product-guidelines.md`<br>`conductor/tech-stack.md`<br>`conductor/workflow.md`<br>`conductor/tracks.md`<br>optional `conductor/linear.md` + CLI scripts **or** `conductor/github.md`
 `/conductor:conductor-new-track` | Starts a new feature or bug track. File-based: `spec.md` + `plan.md`. Tracker-first: issue as spec + pointer track. | File-based: `spec.md`, `plan.md`, `tracks.md`. Linear-first / GitHub-first: issue, pointer `metadata.json`, `plan.md`
-`/conductor:conductor-implement` | Executes the tasks defined in the current track's plan.                                 | `plan.md` (and `tracks.md` when file-based; issue status when tracker-first)
-`/conductor:conductor-status`    | Displays the current progress of tracks.                                                | Reads `tracks.md` and/or `tracks/*/metadata.json` + issue status
+`/conductor:conductor-implement` | Executes the tasks defined in the current track's plan.                                 | `plan.md` (and `tracks.md` when file-based; issue status when tracker-first); archives to `conductor/archive/<track_id>/` on direct close-out per `Done policy`
+`/conductor:conductor-status`    | Displays the current progress of tracks.                                                | Reads `tracks.md` and/or `tracks/*/metadata.json` + issue status; flags unarchived finished tracks and tracker drift
 `/conductor:conductor-handoff`   | Parks/resumes file-based handoffs (`HANDOFF.md`). Defers to `linear-handoff` or `github-handoff` when tracker-linked. | `conductor/tracks/<id>/HANDOFF.md`
 `/conductor:conductor-revert`    | Reverts a track, phase, or task by analyzing git history.                               | Reverts git history (optional issue comment; no auto-close)
-`/conductor:conductor-review`    | Reviews completed work against guidelines and the plan (or issue AC).                   | Reads `plan.md`, styleguides; tracker-first also runs label review
+`/conductor:conductor-review`    | Reviews completed work against guidelines and the plan (or issue AC).                   | Reads `plan.md`, styleguides; tracker-first also runs label review; archives to `conductor/archive/<track_id>/` per `Done policy`
 
 --------------------------------------------------------------------------------
 
@@ -433,9 +437,13 @@ lifecycle status; `plan.md` markers and `tracks.md` do not.
   references the issue authorise it.
 - **Reconciler:** `python3 scripts/conductor_reconcile.py --workspace .` is
   read-only. It lists open issues by state and reports drift (merged PRs on
-  open issues, Done issues with open plan tasks, stale or untracked in-progress
-  work). `conductor-status` shows non-empty drift; nothing is applied
-  automatically.
+  open issues, Done issues with open plan tasks, finished tracks left
+  unarchived under `conductor/tracks/`, In Progress epics lacking an epic track,
+  and stale or untracked in-progress work). `conductor-status` shows non-empty
+  drift (and flags fully ticked `plan.md` tracks left unarchived even in
+  file-only mode); nothing is applied automatically. Note: GitHub epic detection
+  in `conductor_reconcile.py` reads `subIssues`/`subIssuesSummary` when exposed
+  by `gh`, while `gh issue list --json` currently omits those fields.
 
 --------------------------------------------------------------------------------
 
