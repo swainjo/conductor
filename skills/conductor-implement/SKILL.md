@@ -108,6 +108,22 @@ Adhere to this sequence to execute the selected track.
         boundaries.
     -   Resolve and read the **Workflow** document (Check `conductor/index.md` for the link, or use default path).
     -   If you fail to read any of these files, halt and inform the user.
+    -   **Check Execution Mode in `plan.md`:** Inspect `plan.md` for an `## Execution Mode` section and read `Selected Mode` when present, normalizing canonical modes and common host aliases (case-insensitively, ignoring surrounding whitespace/backticks):
+        -   `sequential` (alias: `Orchestrator` → `sequential`)
+        -   `swarm` (alias: `/swarm` → `swarm`)
+        -   `epic-governor`
+        -   `teamwork`, `teamwork [skip-interview]` (aliases: `/teamwork`, `/teamwork [skip-interview]` → `teamwork`)
+        -   **Absent or `sequential`:** If `## Execution Mode` is absent or `Selected Mode` resolves to `sequential`, proceed directly with skill activation and standard sequential TDD execution (Step 4) for full backwards compatibility.
+        -   **Multi-agent mode (`swarm`, `epic-governor`, or `teamwork`):** **Pause before editing any code** and present a **single-choice confirmation question**:
+            -   **Option 1 — Proceed with planned multi-agent mode (Recommended):** The track plan specifically selected this mode for its coupling and scope.
+                -   For `swarm` or `teamwork` (preserving `[skip-interview]` if present): Display the exact ready-to-paste handoff command referencing `<track_dir>/plan.md` and the linked tracker issue (`PREFIX-XXX` / `#N`) or `spec.md`, remind the user to run the review gate (`conductor-review`, `linear-review`, or `github-review`) and `### Finishing a Track` close-out after execution, and **stop** sequential execution. **Never** silently invoke `/swarm` or `/teamwork`.
+                -   For `epic-governor`: Verify the parent epic track exists under `conductor/tracks/*/metadata.json`, then offer/invoke `epic-governor` against the parent epic ID (or output the exact handoff command referencing `plan.md` and the parent epic issue) and **stop** sequential execution.
+            -   **Option 2 — Override to sequential execution:** Record the override directly in `plan.md` under `## Execution Mode` — update `Selected Mode: sequential` and add `Override: Overrode <original_mode> to sequential in conductor-implement` — so resumed sessions do not re-prompt in a loop, then continue with standard sequential TDD execution (Step 4).
+            -   **Option 3 — Other (User-defined input):** Follow the user's custom instructions.
+        -   **Unrecognized `Selected Mode` value (or missing/invalid value inside `## Execution Mode`):** **Pause before editing any code** and ask a **single-choice question** on how to proceed rather than silently defaulting to `sequential`:
+            -   **Option 1 — Override to `sequential` execution:** Record `Selected Mode: sequential` and `Override: Overrode unrecognized mode '<value>' to sequential in conductor-implement` under `## Execution Mode` in `plan.md`, then proceed with Step 4.
+            -   **Option 2 — Specify or correct the mode and pause:** Clarify the intended mode in `plan.md` and halt or hand off accordingly.
+            -   **Option 3 — Other (User-defined input).**
     -   Check for installed skills in `.agents/skills/` and `~/.agents/extensions/conductor/skills/`.
     -   If relevant skills are found, activate them and prioritize their guidelines.
 
@@ -120,11 +136,14 @@ Adhere to this sequence to execute the selected track.
     -   After all tasks are completed, update the track status to `[x]` in the **Tracks Registry** **if that file is in use**.
     -   **Linear-first:** follow **linear-issues** §3 — finish comment; **In Review**
         only when work is committed, pushed, tests green, and the PR is open if
-        requested; **Done** only on explicit user instruction in this session.
+        requested; **Done** only when authorized by `Done policy` (`on-merge`
+        with a qualifying merged PR, or explicit user instruction in this
+        session).
     -   **GitHub-first:** follow **github-issues** §3 — finish comment; `in-review`
         label only when work is committed, pushed, tests green, and the PR is
-        open if requested; **Closed** only on explicit user instruction; no
-        `Closes #N` until then.
+        open if requested; **Closed** only when authorized by `Done policy`
+        (`on-merge` with a qualifying merged PR, or explicit user instruction in
+        this session); no `Closes #N` until then.
     -   If you updated `tracks.md`, stage it and commit: `chore(conductor): Mark track '<track_description>' as complete`.
     -   Announce that the track is fully complete.
 
@@ -171,10 +190,19 @@ Adhere to this sequence to update project-level documentation based on the compl
 
 ## 5. Completion and Handoff
 
-Once the track is marked as complete and project documentation is synchronized, announce the final state.
+Once the track is marked as complete and project documentation is synchronized, announce the final state. This close-out protocol applies **across all execution modes** (sequential, overridden-to-sequential, or tracks returning from `swarm`, `epic-governor`, or `teamwork`), ensuring every track completes `workflow.md` `### Finishing a Track` (all `plan.md` task boxes `[x]`, `### Quality Gates` including changelog check where applicable, `Done policy`-compliant issue/registry updates, track archival, and `product.md` check).
 
-1.  **Summary:** Present a summary of the implementation (e.g., tasks completed, documentation updated).
+1.  **Summary:** Present a summary of the implementation (e.g., tasks completed, quality gates verified, documentation updated).
 2.  **Proactive Suggestion:** Ask the user if they would like to perform a formal code review of the completed track right now using a **Yes/No question**.
 3.  **Internal Handoff:**
-    -   If the user agrees, you MUST use the `conductor-review` skill to begin the review process for the recently completed track.
-    -   If the user declines, inform them they can run a review later by using the `conductor-review` skill directly.
+    -   If the user agrees, you MUST use the `conductor-review` skill (and the tracker review skill — `linear-review` for Linear-first or `github-review` for GitHub-first projects — when applicable) to begin the review process for the recently completed track (which handles track archival in §3.3).
+    -   If the user declines or defers review, inform them they can run a review later by using the `conductor-review` (or tracker review) skill directly, and proceed to Step 4.
+4.  **Archive Track (explicit close-out step when closing directly without review):**
+    -   Runs **only** when the user declined/deferred `conductor-review` **AND** `Done policy` permits closing:
+        -   **File-based mode** (neither `conductor/linear.md` nor `conductor/github.md` exists), **OR**
+        -   **Tracker-backed mode** where the user explicitly instructed closing/Done in this session, `Done policy` is `on-merge` with a qualifying merged PR referencing the issue, or the linked issue is already Done or Canceled/Closed.
+    -   When permitted:
+        -   Run `mkdir -p conductor/archive && git mv conductor/tracks/<dir_name> conductor/archive/<dir_name>` using the actual directory name `<dir_name>`.
+        -   Update `conductor/tracks.md` (remove the track entry) **only** in file-based mode (or if `tracks.md` contains an entry for that track).
+        -   Stage changes and commit with message: `chore(conductor): Archive track '<track_id>'`.
+    -   Otherwise, leave the track under `conductor/tracks/<dir_name>/` and explain why archival waits (deferred to `conductor-review` §3.3 or waiting until `Done policy` allows closing the linked issue).

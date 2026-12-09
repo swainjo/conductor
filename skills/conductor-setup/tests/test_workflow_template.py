@@ -1,0 +1,191 @@
+"""Offline checks for the workflow.md setup template (CON-32, CON-26)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import re
+
+TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "workflow.md"
+
+_REQUIRED_HEADINGS = (
+    "## Guiding Principles",
+    "## Task Workflow",
+    "### Standard Task Workflow",
+    "### Task Correction & Plan Amendment Workflows",
+    "### Phase Completion Verification and Checkpointing Protocol",
+    "### Quality Gates",
+    "### Finishing a Track",
+    "## Execution Mode Selection",
+    "## Definition of Done",
+)
+
+_STANDARD_WORKFLOW_STEPS = (
+    "1.  **Select Task:**",
+    "2.  **Mark In Progress:**",
+    "3.  **Write Failing Tests (Red Phase):**",
+    "4.  **Implement to Pass Tests (Green Phase):**",
+    "5.  **Refactor (Optional but Recommended):**",
+    "6.  **Verify Coverage:**",
+    "7.  **Document Deviations:**",
+    "8.  **Commit Code Changes:**",
+    "9.  **Attach Task Summary with Git Notes:**",
+    "10. **Get and Record Task Commit SHA:**",
+    "11. **Commit Plan Update:**",
+)
+
+
+def _section(text: str, heading: str) -> str:
+    """Return the body of a markdown section starting at ``heading``."""
+    level = heading.split(" ", 1)[0]
+    pattern = re.compile(
+        rf"^{re.escape(heading)}\n(.*?)(?=^#{{1,{len(level)}}} |\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+    match = pattern.search(text)
+    assert match is not None, f"missing section: {heading}"
+    return match.group(1)
+
+
+def test_workflow_template_exists() -> None:
+    """The workflow.md template ships with conductor-setup."""
+    assert TEMPLATE.is_file(), f"missing template: {TEMPLATE}"
+
+
+def test_workflow_template_preserves_parse_anchors() -> None:
+    """Task markers, headings, checkpoint format, and steps stay intact."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    for marker in ("[ ]", "[~]", "[x]"):
+        assert marker in text
+    for heading in _REQUIRED_HEADINGS:
+        assert heading in text
+    assert "[checkpoint: <sha>]" in text
+
+    workflow = _section(text, "### Standard Task Workflow")
+    for step in _STANDARD_WORKFLOW_STEPS:
+        assert step in workflow
+
+
+def test_workflow_step_7_splits_tech_stack_state_from_log() -> None:
+    """Step 7 keeps tech-stack.md current-state-only and logs dated notes."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    workflow = _section(text, "### Standard Task Workflow")
+    step_7 = workflow.split("7.  **Document Deviations:**", 1)[1].split(
+        "8.  **Commit Code Changes:**", 1
+    )[0]
+
+    assert "tech-stack.md" in step_7
+    assert "now is" in step_7
+    assert "current state only" in step_7
+    assert "never\n        carries dated notes" in step_7 or (
+        "never carries dated notes" in step_7
+    )
+    assert "conductor/tech-stack-log.md" in step_7
+    assert "dated note" in step_7
+    assert "what changed, why, and the issue" in step_7
+
+
+def test_workflow_finishing_a_track_covers_all_five_items() -> None:
+    """Finishing a Track covers checkboxes, gates, policy, archive, product."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    finishing = _section(text, "### Finishing a Track")
+
+    assert "plan.md" in finishing and "[x]" in finishing
+    assert "quality gates" in finishing.lower()
+    assert "changelog" in finishing.lower()
+    assert "Done policy" in finishing
+    assert "tracks.md" in finishing
+    assert "conductor/archive/<track_id>/" in finishing
+    assert "conductor-implement" in finishing
+    assert "conductor-review" in finishing
+    assert "product.md" in finishing
+    assert "epic" in finishing.lower()
+
+
+def test_workflow_changelog_in_quality_gates_and_definition_of_done() -> None:
+    """Changelog checks appear in both Quality Gates and Definition of Done."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    quality_gates = _section(text, "### Quality Gates")
+    definition_of_done = _section(text, "## Definition of Done")
+
+    expected_gate = (
+        "-   [ ] User-visible changes have an entry in the project's "
+        "changelog in the same pull request (where the project keeps one)"
+    )
+    expected_dod = (
+        "10. User-visible changes have a changelog entry in the same pull "
+        "request (where the project keeps one)"
+    )
+
+    assert expected_gate in quality_gates
+    assert expected_dod in definition_of_done
+
+
+def test_workflow_execution_mode_selection_modes_and_coupling() -> None:
+    """Execution Mode Selection defines canonical modes and coupling."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    section = _section(text, "## Execution Mode Selection")
+
+    for mode in ("sequential", "swarm", "epic-governor", "teamwork"):
+        assert f"`{mode}`" in section
+    assert "`[skip-interview]`" in section
+
+    for coupling in ("Disjoint", "Interface-Coupled", "Tightly Coupled"):
+        assert f"`{coupling}`" in section
+
+    assert "`- [ ]`" in section
+
+
+def test_workflow_execution_mode_rubric_and_routing() -> None:
+    """Execution Mode Selection includes the 5-axis rubric and routing."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    section = _section(text, "## Execution Mode Selection")
+
+    rubric_dimensions = (
+        "Requirement Ambiguity",
+        "Parallelizability",
+        "Scope & Horizon",
+        "Verification Rigor",
+        "Desired Oversight",
+    )
+    for dimension in rubric_dimensions:
+        assert dimension in section
+    assert "1–3 Scale" in section
+
+    routing = _section(section, "### Deterministic Routing Rules")
+    assert "conductor/tracks/*/metadata.json" in routing
+    assert "[skip-interview]" in routing
+    assert "Stages 1–2" in routing
+    assert "explicit acceptance criteria" in routing
+
+
+def test_workflow_execution_mode_escalation_guardrails_and_close_out() -> None:
+    """Execution Mode Selection covers transitions, guardrails, close-out."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    section = _section(text, "## Execution Mode Selection")
+
+    transitions = _section(
+        section, "### Mid-Flight Escalation & Downgrade Rules"
+    )
+    for rule in (
+        "`sequential -> swarm`",
+        "`sequential -> teamwork`",
+        "`teamwork -> swarm`",
+        "`swarm -> sequential`",
+    ):
+        assert rule in transitions
+
+    guardrails = _section(section, "### Guardrails and Anti-Patterns")
+    assert "Never swarm a single hot file" in guardrails
+    assert "Never pass `[skip-interview]` with a thin or unlocked spec" in (
+        guardrails
+    )
+    assert "Never spawn `teamwork` for small tasks" in guardrails
+    assert "Never over-split channels or workers" in guardrails
+    assert "Done Gate" in guardrails
+    assert "review gate" in guardrails
+
+    close_out = _section(section, "### Close-Out Invariant")
+    assert "### Finishing a Track" in close_out
+    assert "### Quality Gates" in close_out
+    assert "Done policy" in close_out
+    assert "conductor/archive/<track_id>/" in close_out

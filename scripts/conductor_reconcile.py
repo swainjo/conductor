@@ -370,6 +370,7 @@ class Track:
             metadata: The parsed ``metadata.json`` (empty if unusable).
         """
         self.metadata = metadata
+        self.dir_name: str = directory.name
         self.track_id: str = str(metadata.get("track_id") or directory.name)
         try:
             text = (directory / "plan.md").read_text(encoding="utf-8")
@@ -573,7 +574,9 @@ def linear_open_issues(api_key: str, team_id: str) -> list[dict]:
         "query($team: ID!, $first: Int!) { issues(first: $first, filter: "
         "{ team: { id: { eq: $team } }, "
         'state: { type: { nin: ["completed", "canceled"] } } }) '
-        "{ nodes { " + _LINEAR_ISSUE_FIELDS + " } } }"
+        "{ nodes { "
+        + _LINEAR_ISSUE_FIELDS
+        + " children(first: 1) { nodes { id } } } } }"
     )
     data = graphql(api_key, query, {"team": team_id, "first": ISSUE_LIMIT})
     issues = []
@@ -588,6 +591,7 @@ def linear_open_issues(api_key: str, team_id: str) -> list[dict]:
                     "updatedAt": node.get("updatedAt"),
                     "state": linear_canonical(node.get("state") or {}),
                     "labels": [n["name"] for n in label_nodes],
+                    "is_epic": bool((node.get("children") or {}).get("nodes")),
                 }
             )
     except (KeyError, TypeError, AttributeError) as exc:
@@ -685,6 +689,14 @@ def github_open_issues(workspace: Path) -> list[dict]:
                     "updatedAt": node.get("updatedAt"),
                     "state": github_state(labels),
                     "labels": labels,
+                    "is_epic": bool(
+                        node.get("subIssues")
+                        or (
+                            (node.get("subIssuesSummary") or {}).get("total")
+                            or 0
+                        )
+                        > 0
+                    ),
                 }
             )
     except (KeyError, TypeError, AttributeError) as exc:
@@ -871,7 +883,7 @@ def _track_drift(
     open_keys: set[str],
     index: TrackIndex,
     track_issues: dict[str, Optional[dict]],
-) -> tuple[list[dict], list[dict]]:
+) -> tuple[list[dict], list[dict], list[dict]]:
     """Finds track-level drift.
 
     Args:
@@ -881,10 +893,12 @@ def _track_drift(
         track_issues: Looked-up issues by key (None when not found).
 
     Returns:
-        A tuple ``(done_with_open_plan, track_without_issue)``.
+        A tuple ``(done_with_open_plan, track_without_issue,
+        finished_track_not_archived)``.
     """
     done_open: list[dict] = []
     no_issue: list[dict] = []
+    unarchived: list[dict] = []
     for track in index.active:
         key = index.metadata_key(track)
         if key is None:
@@ -896,18 +910,32 @@ def _track_drift(
         issue_id = display_id(backend, key)
         if found is None:
             no_issue.append({"track_id": track.track_id, "issue_id": issue_id})
-        elif found["state"] == "done" and count_open_tasks(
-            backend, key, track.plan_lines
-        ):
-            done_open.append(
+        elif found["state"] in ("done", "obsolete"):
+            unarchived.append(
                 {
                     "id": issue_id,
                     "title": found["title"],
                     "url": found["url"],
                     "track_id": track.track_id,
+                    "state": found["state"],
+                    "command": (
+                        f"git mv conductor/tracks/{track.dir_name} "
+                        f"conductor/archive/{track.dir_name}"
+                    ),
                 }
             )
-    return done_open, no_issue
+            if found["state"] == "done" and count_open_tasks(
+                backend, key, track.plan_lines
+            ):
+                done_open.append(
+                    {
+                        "id": issue_id,
+                        "title": found["title"],
+                        "url": found["url"],
+                        "track_id": track.track_id,
+                    }
+                )
+    return done_open, no_issue, unarchived
 
 
 def build_report(
@@ -952,9 +980,10 @@ def build_report(
     report["reconcile_candidates"], report["merged_but_active"] = _merge_drift(
         backend, issues, prs or [], index
     )
-    report["done_with_open_plan"], no_issue = _track_drift(
+    report["done_with_open_plan"], no_issue, unarchived = _track_drift(
         backend, {i["key"] for i in issues}, index, track_issues
     )
+    report["finished_track_not_archived"] = unarchived
 
     now = _now()
     cutoff = now - dt.timedelta(days=stale_days)
@@ -972,6 +1001,13 @@ def build_report(
             if bucket_of[i["key"]] in ("in-progress", "in-review")
         )
         if item["track_id"] is None
+    ]
+    report["epics_without_track"] = [
+        _item(backend, i, index)
+        for i in issues
+        if i.get("is_epic")
+        and bucket_of[i["key"]] == "in-progress"
+        and not any(index.metadata_key(t) == i["key"] for t in index.active)
     ]
     report["track_without_issue"] = no_issue
     return report

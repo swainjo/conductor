@@ -33,14 +33,18 @@ ask which file to keep.
 **Linear-first** (`linear.md` only): review intent is the Linear issue's
 acceptance criteria — follow **linear-review** (which sequences
 **linear-label-review**) after the diff analysis in this skill. Do not require
-`spec.md`. Never set Linear **Done** unless the user explicitly instructs it
-in the current session.
+`spec.md`. Set Linear **Done** only when authorized by `Done policy` in
+`conductor/linear.md` (`on-merge` with a qualifying merged PR referencing the
+issue, or an explicit user instruction in the current session); see
+**linear-issues** §3.
 
 **GitHub-first** (`github.md` only): review intent is the GitHub issue's
 acceptance criteria — follow **github-review** (which sequences
 **github-label-review**) after the diff analysis. Do not require `spec.md`.
-Never **close** the GitHub issue unless the user explicitly instructs it in
-the current session.
+**Close** the GitHub issue only when authorized by `Done policy` in
+`conductor/github.md` (`on-merge` with a qualifying merged PR referencing the
+issue, or an explicit user instruction in the current session); see
+**github-issues** §3.
 
 ## 1. Handshake & Context Initialization
 
@@ -132,12 +136,14 @@ Before starting the review process, you MUST locate and read the project's found
     -   If specific skills are installed (e.g. GCP), verify compliance with their best practices.
     -   **Linear-first:** after the diff review, run **linear-review** close-out
         (finish comment, labels via **linear-label-review**, In Review when
-        complete). Do not mark the Linear issue Done unless the user explicitly
-        instructs it.
+        complete). Mark the Linear issue **Done** only when authorized by
+        `Done policy` (`on-merge` with a qualifying merged PR, or explicit user
+        instruction in the current session).
     -   **GitHub-first:** after the diff review, run **github-review** close-out
         (finish comment, labels via **github-label-review**, `in-review` when
-        complete). Do not close the GitHub issue unless the user explicitly
-        instructs it.
+        complete). Close the GitHub issue only when authorized by `Done policy`
+        (`on-merge` with a qualifying merged PR, or explicit user instruction in
+        the current session).
 
 ### 2.4 Output Findings
 **Format your output strictly as follows:**
@@ -223,23 +229,23 @@ Before starting the review process, you MUST locate and read the project's found
 
 1. **Context Check:** If you are NOT reviewing a specific track (e.g., just reviewing current changes without a track context), SKIP this entire section.
 
-2. **Ask for User Choice:** Ask the user what they would like to do with the track using a **multiple-choice** question with the following options:
-    - **Archive:** Move to `conductor/archive/` and remove from the tracks file.
-    - **Delete:** Permanently delete folder and remove from the tracks file.
-    - **Skip:** Do nothing and leave it in the tracks file.
+2. **Done Policy Gate (tracker-backed mode):**
+    - When `conductor/linear.md` or `conductor/github.md` exists, archive the track **only** when `Done policy` allows the track to close:
+        - Explicit user instruction in the current session to mark Done / Close the issue, **OR**
+        - `Done policy` is `on-merge` and a qualifying merged PR references the issue (targeting the default branch), **OR**
+        - The linked issue is already **Done** or **Canceled/Closed**.
+    - If closing is **not** authorized yet (for example, `explicit` policy without a user close instruction, leaving the issue `In Review`, `in-review`, or `In Progress`), **do NOT archive**: leave the track in `conductor/tracks/<dir_name>/` and explain that archival waits until the linked issue closes.
 
-3. **If the user chooses "Archive":**
-    - Ensure `conductor/archive/` directory exists.
-    - Move the track folder to `conductor/archive/<track_id>/`.
-    - Remove the track section from the **Tracks Registry**.
-    - Stage changes and commit with message: `chore(conductor): Archive track '<track_name>'`.
-    - Announce to the user that the track has been archived.
+3. **Archive Track (explicit engine step):**
+    - In **file-based mode** (neither `conductor/linear.md` nor `conductor/github.md` exists), or in **tracker-backed mode** when Step 2 authorizes closing (unless the user explicitly chooses Delete or Skip):
+        - Run `mkdir -p conductor/archive && git mv conductor/tracks/<dir_name> conductor/archive/<dir_name>` using the actual directory name `<dir_name>`.
+        - In **file-based mode**, remove the track section from `conductor/tracks.md`. In **tracker-backed mode**, do not require `tracks.md` edits unless `conductor/tracks.md` contains an entry for that track.
+        - Stage changes and commit with message: `chore(conductor): Archive track '<track_id>'`.
+        - Announce to the user that the track has been archived to `conductor/archive/<dir_name>/`.
 
-4. **If the user chooses "Delete":**
-    - Ask for final confirmation using a **Yes/No question**, including a warning that this is an irreversible deletion.
-    - **If confirmed:** Delete the track folder, remove it from the **Tracks Registry**, and commit with message: `chore(conductor): Delete track '<track_name>'`.
-
-5. **If the user chooses "Skip":** Leave the track as is.
+4. **Optional Delete or Skip (if requested by the user):**
+    - **Delete:** Ask for final confirmation using a **Yes/No question**, including a warning that this is an irreversible deletion. **If confirmed:** delete `conductor/tracks/<dir_name>/`, remove any entry from `conductor/tracks.md`, and commit with message: `chore(conductor): Delete track '<track_id>'`.
+    - **Skip:** Leave the track in `conductor/tracks/<dir_name>/`.
 
 ---
 

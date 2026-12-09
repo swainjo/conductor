@@ -158,6 +158,10 @@ To safely remove Conductor from your environment:
     `HANDOFF.md` (`conductor-handoff`); Linear-linked tracks use a Handoff
     sub-issue (`linear-handoff`); GitHub-linked tracks use a Handoff child
     issue (`github-handoff`).
+-   **Execution Mode Selection**: Triage write-set coupling and scope during
+    `conductor-new-track` so each track routes cleanly to Orchestrator
+    (`sequential`), `/swarm`, `epic-governor`, or `/teamwork` without losing
+    `- [ ]` task tracking or close-out gates.
 
 --------------------------------------------------------------------------------
 
@@ -209,7 +213,11 @@ components or features by you or anyone on your team.
 -   **Product guidelines**: Define standards (e.g. prose style, brand messaging,
     visual identity).
 -   **Tech stack**: Configure technical preferences (e.g. language, database,
-    frameworks).
+    frameworks). `conductor/tech-stack.md` describes the stack as it **now is**
+    (current state only, loaded as project context), while
+    `conductor/tech-stack-log.md` records short dated deviation notes (what
+    changed, why, and the issue) without being loaded into default skill
+    context.
 -   **Workflow**: Set team preferences (e.g. TDD, commit strategy). Uses
     `workflow.md` as a customizable template.
 
@@ -218,6 +226,7 @@ components or features by you or anyone on your team.
 -   `conductor/product.md`
 -   `conductor/product-guidelines.md`
 -   `conductor/tech-stack.md`
+-   `conductor/tech-stack-log.md`
 -   `conductor/workflow.md`
 -   `conductor/code_styleguides/`
 -   `conductor/tracks.md`
@@ -226,6 +235,12 @@ components or features by you or anyone on your team.
 -   `scripts/linear_cli.py` and `scripts/linear_create_issue.py` (copied when Linear is enabled)
 -   `scripts/github_cli.py` (copied when GitHub is enabled)
 -   `scripts/conductor_reconcile.py` (copied when either tracker is enabled)
+
+> **Migrating an existing `tech-stack.md`:** If an older workspace accumulated
+> dated change notes inside `conductor/tech-stack.md`, move those dated notes
+> into `conductor/tech-stack-log.md`, add `-   [Tech Stack Log](./tech-stack-log.md)`
+> under `## Definition` in `conductor/index.md`, and leave current state only in
+> `conductor/tech-stack.md`.
 
 ```bash
 /conductor:conductor-setup
@@ -270,16 +285,70 @@ unit of work. Conductor helps you generate two critical artifacts:
 /conductor:conductor-new-track "Add a dark mode toggle to the settings page"
 ```
 
+#### Execution Mode Selection
+
+During `/conductor:conductor-new-track`, Conductor reads `## Execution Mode Selection`
+from `conductor/workflow.md`, classifies write-set coupling (`Disjoint`,
+`Interface-Coupled`, or `Tightly Coupled`), scores the 5-axis decision rubric
+(`Requirement Ambiguity`, `Parallelizability`, `Scope & Horizon`,
+`Verification Rigor`, `Desired Oversight`), confirms the selection with you, and
+writes an `## Execution Mode` block into `plan.md`. All mode-tailored plans
+preserve standard `- [ ]` task checkboxes so `conductor-status` and
+`conductor_reconcile.py` track progress accurately.
+
+-   **Orchestrator (`sequential`, default):** Single-thread TDD execution via
+    `/conductor:conductor-implement` when work is `Tightly Coupled` or fits
+    cleanly in one thread/PR.
+-   **`/swarm` (`swarm`):** For clear, locked requirements with `>= 3` mostly
+    disjoint slices (or author + independent verifier separation, ~1 verifier per
+    2–4 authors) and live board/worker control. `plan.md` defines a **Shared
+    Contract**, **Worker Roster**, **Verifier Ratio**, **Channel Plan** (when
+    `> 8` workers or `>= 2` areas), and **Integration / Landing Plan**. Conductor
+    never silently invokes `/swarm`; it outputs a ready-to-paste `/swarm` handoff
+    command referencing `plan.md` and the linked issue (or `spec.md`).
+-   **`epic-governor` (`epic-governor`):** For parent epics spanning multiple
+    sub-issues and wave dependencies. `plan.md` maps dependency waves with
+    `(PREFIX-YYY)` / `(#N)` headings, and Conductor verifies the parent epic
+    track exists in `conductor/tracks/*/metadata.json` before handing off.
+-   **`/teamwork` (`teamwork` / `teamwork [skip-interview]`):** For
+    multi-milestone / long-horizon work, high-ambiguity scoping interviews, or
+    formal multi-role audit gates. Pass `[skip-interview]` **only** when Stages
+    1–2 already locked an unambiguous spec with explicit acceptance criteria.
+    Conductor never silently invokes `/teamwork`; it outputs the ready-to-paste
+    command referencing `plan.md` and the linked issue (or `spec.md`).
+
+Host capability mappings (Antigravity, Claude Code, Cursor, Gemini CLI),
+graceful fallbacks for hosts without multi-agent slash commands, a pre-flight
+triage template, and concrete `plan.md` examples live in
+`skills/conductor-new-track/references/execution-modes.md` (loaded strictly
+on-demand during `conductor-new-track` planning, never in default context
+loads).
+
+In `/conductor:conductor-implement`, `sequential` plans (including `Orchestrator`
+or older tracks without `## Execution Mode`) start TDD directly; plans marked
+`swarm`, `epic-governor`, `teamwork`, or an unrecognized mode pause before
+editing code for a single-choice confirmation to proceed with the multi-agent
+handoff or record an `Override` to `sequential` in `plan.md`. Across every
+mode, tracks finish with **Finishing a Track** (`### Finishing a Track` in
+`conductor/workflow.md`): all `[x]` checkboxes ticked, quality gates and
+changelog check passing, review gate (`conductor-review`, `linear-review`, or
+`github-review`) run, issue status updated per `Done policy`, and the track
+archived to `conductor/archive/<track_id>/`.
+
 ### 3. Implement the Track
 
 Once you approve the plan, run `/conductor:conductor-implement`. Your coding
 agent then works through the `plan.md` file, checking off tasks as it completes
-them.
+them. When closing a track directly without running a review (or at the end of
+`/conductor:conductor-review`), Conductor archives the finished track directory
+to `conductor/archive/<track_id>/` as an engine step — following `Done policy`
+in tracker-backed projects.
 
 **Updated Artifacts:**
 
--   `conductor/tracks.md` (Status updates)
+-   `conductor/tracks.md` (Status updates when file-based)
 -   `conductor/tracks/<track_id>/plan.md` (Status updates)
+-   `conductor/archive/<track_id>/` (Archived on close-out when permitted)
 -   Project context files (Synchronized on completion)
 
 ```bash
@@ -324,13 +393,13 @@ following commands:
 
 Command                          | Description                                                                             | Generated Artifacts
 :------------------------------- | :-------------------------------------------------------------------------------------- | :------------------
-`/conductor:conductor-setup`     | Scaffolds the project and sets up the Conductor environment. Run this once per project. | `conductor/product.md`<br>`conductor/product-guidelines.md`<br>`conductor/tech-stack.md`<br>`conductor/workflow.md`<br>`conductor/tracks.md`<br>optional `conductor/linear.md` + CLI scripts **or** `conductor/github.md`
+`/conductor:conductor-setup`     | Scaffolds the project and sets up the Conductor environment. Run this once per project. | `conductor/product.md`<br>`conductor/product-guidelines.md`<br>`conductor/tech-stack.md`<br>`conductor/tech-stack-log.md`<br>`conductor/workflow.md`<br>`conductor/tracks.md`<br>optional `conductor/linear.md` + CLI scripts **or** `conductor/github.md`
 `/conductor:conductor-new-track` | Starts a new feature or bug track. File-based: `spec.md` + `plan.md`. Tracker-first: issue as spec + pointer track. | File-based: `spec.md`, `plan.md`, `tracks.md`. Linear-first / GitHub-first: issue, pointer `metadata.json`, `plan.md`
-`/conductor:conductor-implement` | Executes the tasks defined in the current track's plan.                                 | `plan.md` (and `tracks.md` when file-based; issue status when tracker-first)
-`/conductor:conductor-status`    | Displays the current progress of tracks.                                                | Reads `tracks.md` and/or `tracks/*/metadata.json` + issue status
+`/conductor:conductor-implement` | Executes the tasks defined in the current track's plan.                                 | `plan.md` (and `tracks.md` when file-based; issue status when tracker-first); archives to `conductor/archive/<track_id>/` on direct close-out per `Done policy`
+`/conductor:conductor-status`    | Displays the current progress of tracks.                                                | Reads `tracks.md` and/or `tracks/*/metadata.json` + issue status; flags unarchived finished tracks and tracker drift
 `/conductor:conductor-handoff`   | Parks/resumes file-based handoffs (`HANDOFF.md`). Defers to `linear-handoff` or `github-handoff` when tracker-linked. | `conductor/tracks/<id>/HANDOFF.md`
 `/conductor:conductor-revert`    | Reverts a track, phase, or task by analyzing git history.                               | Reverts git history (optional issue comment; no auto-close)
-`/conductor:conductor-review`    | Reviews completed work against guidelines and the plan (or issue AC).                   | Reads `plan.md`, styleguides; tracker-first also runs label review
+`/conductor:conductor-review`    | Reviews completed work against guidelines and the plan (or issue AC).                   | Reads `plan.md`, styleguides; tracker-first also runs label review; archives to `conductor/archive/<track_id>/` per `Done policy`
 
 --------------------------------------------------------------------------------
 
@@ -433,9 +502,13 @@ lifecycle status; `plan.md` markers and `tracks.md` do not.
   references the issue authorise it.
 - **Reconciler:** `python3 scripts/conductor_reconcile.py --workspace .` is
   read-only. It lists open issues by state and reports drift (merged PRs on
-  open issues, Done issues with open plan tasks, stale or untracked in-progress
-  work). `conductor-status` shows non-empty drift; nothing is applied
-  automatically.
+  open issues, Done issues with open plan tasks, finished tracks left
+  unarchived under `conductor/tracks/`, In Progress epics lacking an epic track,
+  and stale or untracked in-progress work). `conductor-status` shows non-empty
+  drift (and flags fully ticked `plan.md` tracks left unarchived even in
+  file-only mode); nothing is applied automatically. Note: GitHub epic detection
+  in `conductor_reconcile.py` reads `subIssues`/`subIssuesSummary` when exposed
+  by `gh`, while `gh issue list --json` currently omits those fields.
 
 --------------------------------------------------------------------------------
 

@@ -189,25 +189,101 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
 
 ### 2.3 Interactive Plan Generation (`plan.md`)
 
-1.  **State Your Goal:** Inform the user that you are now proceeding to create an implementation plan based on the approved specification.
+1.  **State Your Goal:** Inform the user that you are now proceeding to triage the execution mode and create an implementation plan based on the approved specification.
 
-2.  **Strategic Action:** Explain that the `plan.md` is the execution roadmap. It breaks down the specification into technical phases and tasks following the project's **Workflow** (e.g., TDD requirements), making the implementation predictable and verifiable.
+2.  **Strategic Action:** Explain that the `plan.md` is the execution roadmap. It evaluates how work units couple, selects the right execution mode (`sequential`, `swarm`, `epic-governor`, or `teamwork`), and breaks down the specification into verifiable phases and tasks following the project's **Workflow** (e.g., TDD requirements).
 
-3.  **Generate Plan:**
+3.  **Triage Execution Mode (Coupling & Rubric):**
     *   Read the confirmed specification: `spec.md` when file-based, the
         Linear issue description when Linear-first is on, or the GitHub issue
         body when GitHub-first is on.
     *   Locate and read the **Workflow** document as linked in `conductor/index.md`.
-    *   Generate a `plan.md` featuring a hierarchical list of Phases, Tasks, and Sub-tasks.
-    *   **CRITICAL:** The plan structure MUST strictly follow the methodology defined in the **Workflow** (e.g., ensuring TDD tasks like "Write Tests" precede "Implementation").
-    *   Include status markers `[ ]` for **EVERY** task and sub-task using the format:
+    *   Break the work into candidate phases/tasks and identify the touched
+        file/module paths (plus child sub-issues when planning an epic).
+    *   Read `## Execution Mode Selection` from `conductor/workflow.md` (if
+        present; otherwise apply the standard write-set coupling classes and
+        5-axis rubric).
+    *   **On-Demand Reference:** Load `references/execution-modes.md`
+        (located at `references/execution-modes.md` relative to this skill)
+        **on-demand only** during §2.3 when multi-agent planning, host
+        capability mapping, the pre-flight triage template, or mode-tailored
+        `plan.md` templates/examples are needed. Do **not** load
+        `references/execution-modes.md` during §1.2 or §2.1 default context
+        loading.
+    *   Evaluate **write-set coupling** across the candidate units:
+        `Disjoint`, `Interface-Coupled`, or `Tightly Coupled`.
+    *   Score the **5-axis rubric** (1–3 scale): `Requirement Ambiguity`,
+        `Parallelizability`, `Scope & Horizon`, `Verification Rigor`, and
+        `Desired Oversight`.
+    *   Select the canonical mode using the routing rules in `workflow.md`:
+        -   `sequential` (default; host Orchestrator / single thread)
+        -   `swarm` (clear requirements, `>= 3` mostly disjoint units or
+            author + independent verifier separation, direct board/worker
+            control)
+        -   `epic-governor` (parent epic spanning multiple sub-issues or wave
+            dependencies)
+        -   `teamwork` (multi-milestone / long horizon, high ambiguity needing
+            a scoping interview, or formal multi-role audit gates)
+        -   `teamwork [skip-interview]` (**ONLY** when Stages 1–2 or
+            `goldfish-review` already produced a signed-off, unambiguous spec
+            with locked acceptance criteria; never pass `[skip-interview]` with
+            a thin or open-ended spec)
+    *   **Confirm Execution Mode:** Present the coupling classification, 5-axis
+        scores, and recommended mode to the user using a **single-choice
+        question** (list the recommended mode first prefixed with
+        `(Recommended)` and a brief italicized rationale, followed by
+        alternative canonical modes and `Other (User-defined input)`) so the user
+        can accept or override the mode before locking `plan.md`.
+
+4.  **Generate Mode-Tailored Plan (`plan.md`):**
+    *   Emit a structured `## Execution Mode` block near the top of `plan.md`
+        (right below the track title / tracker issue header):
+        ```markdown
+        ## Execution Mode
+        - **Coupling Class:** `Disjoint` | `Interface-Coupled` | `Tightly Coupled`
+        - **Selected Mode:** `sequential` | `swarm` | `epic-governor` | `teamwork` | `teamwork [skip-interview]`
+        - **Scores:** Ambiguity `_` | Parallelism `_` | Horizon `_` | Rigor `_` | Oversight `_`
+        - **Rationale:** <1–2 sentences explaining why this mode fits>
+        - **Shared Contract:** <Required when `Coupling Class` is `Interface-Coupled`: interface/schema/contract that must freeze first before parallel fan-out>
+        - **Escalation / Fallback:** <Mid-flight escalation/downgrade note per `workflow.md`>
+        ```
+    *   **CRITICAL (Methodology & Universal `- [ ]` Checkboxes):** The plan
+        structure MUST strictly follow the methodology defined in the
+        **Workflow** (e.g., ensuring TDD tasks like "Write Tests" precede
+        "Implementation") and MUST **retain standard `- [ ]` task checkboxes
+        across ALL modes** (including `swarm`, `epic-governor`, and `teamwork`)
+        for every task, worker deliverable, milestone gate, phase checkpoint,
+        and close-out item so `conductor-status` and `conductor_reconcile.py`
+        (`open_plan_tasks`) detect completion accurately:
         -   Parent Task: `- [ ] Task: ...`
         -   Sub-task: `- [ ] ...`
-    *   **Phase Checkpoints (Fidelity Check):** Check if a verification protocol is defined in the **Workflow**. If it exists, append a final meta-task to every **Phase** to ensure manual verification. Example: `- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)`.
+    *   Tailor the `plan.md` body to the confirmed `Selected Mode`:
+        -   **`sequential`:** Standard ordered TDD phases/tasks
+            (`- [ ] Task: ...`) plus a final meta-task at the end of every
+            phase when a verification protocol is defined in the **Workflow**:
+            `- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)`.
+        -   **`swarm`:** Include **Shared Contract / Invariants**, a **Worker
+            Roster** table (`Worker Name` | `Owned Files / Scope` | `Must Not
+            Touch` | `Workspace Mode` (`share` / `branch` / `inherit`) | `Done
+            Condition`), **Verifier Ratio** (~1 verifier per 2–4 authors),
+            **Channel Plan** (required when `> 8` workers or `>= 2` independent
+            work areas), and **Integration / Landing Plan**, plus `- [ ] Task: ...`
+            checkboxes covering any pre-swarm contract lock, each worker slice,
+            independent verification, integration/landing, and track close-out.
+        -   **`epic-governor`:** Structure as a phase-per-sub-issue wave map
+            with `(PREFIX-YYY)` (Linear) or `(#N)` (GitHub) headings ordered by
+            dependency waves, plus `- [ ] Task: ...` checkboxes for each
+            sub-issue slice, wave integration/review, and epic close-out.
+        -   **`teamwork` / `teamwork [skip-interview]`:** Include **Milestone
+            Breakdown & Objective Pass/Fail Gates**, **Explicit Non-Goals**, and
+            **Interview Directive** (`default` scoping interview vs
+            `[skip-interview]` only when acceptance criteria are locked), plus
+            `- [ ] Task: ...` checkboxes for each milestone, gate verification,
+            and track close-out.
 
-4.  **User Confirmation:**
+5.  **User Confirmation:**
     -   Present the drafted Implementation Plan to the user for review.
-    -   Ask the user to choose how to proceed using a **single-choice question** with options: **Approve** (to proceed to implementation) or **Revise** (to suggest modifications).
+    -   Ask the user to choose how to proceed using a **single-choice question** with options: **Approve** (to proceed to track creation) or **Revise** (to suggest modifications).
     -   Await user feedback and revise the `plan.md` content until confirmed.
 
 ### 2.4 Interactive Skill Recommendation
@@ -283,9 +359,24 @@ track-opened comment on the GitHub issue.
     -   Commit all changes with the message: `chore(conductor): initialize track '<track_id>'`.
 
 8.  **Completion & Next Steps:**
-    -   Inform the user that the track creation is complete and the registry has been updated.
-    -   Ask the user if they would like to start the implementation right now using a **Yes/No question**.
-    -   **Internal Handoff:** If the user agrees, you MUST use the `conductor-implement` skill to begin work. Present the transition as a natural progression without mentioning the skill name.
+    -   Inform the user that the track creation is complete and the registry (or tracker issue comment) has been updated.
+    -   Route the handoff based on the `Selected Mode` recorded in `plan.md`:
+        -   **`sequential`:**
+            -   Ask the user if they would like to start the implementation right now using a **Yes/No question**.
+            -   **Internal Handoff:** If the user agrees, you MUST use the `conductor-implement` skill to begin work. Present the transition as a natural progression without mentioning the skill name.
+        -   **`epic-governor`:**
+            -   **Parent Epic Track Verification:** Before outputting an `epic-governor` handoff in tracker-backed / epic flows, verify that the parent epic's `conductor/tracks/*/metadata.json` exists on disk (when creating the epic track itself in §2.5, confirm its `metadata.json` was created in steps 4 / §2.5-L / §2.5-G above; otherwise create the parent epic track first per `linear-issues` §6 / `github-issues` §6).
+            -   Recommend launching `epic-governor` against the parent epic id / issue, referencing `conductor/tracks/<track_id>/plan.md` and the parent epic issue (`PREFIX-XXX` or `#N`).
+        -   **`swarm` or `teamwork` (`teamwork [skip-interview]`):**
+            -   **Never silently invoke `/swarm` or `/teamwork`.**
+            -   Output an exact, ready-to-paste slash command (`/swarm ...`, `/teamwork ...`, or `/teamwork [skip-interview] ...` — or the host-appropriate fallback from `references/execution-modes.md` if the host lacks native slash commands) referencing `conductor/tracks/<track_id>/plan.md` and the linked tracker issue (`PREFIX-XXX` / `#N`) or `conductor/tracks/<track_id>/spec.md`.
+    -   **Close-Out Reminder (All Non-Sequential Modes — `swarm`, `epic-governor`, `teamwork`):**
+        Explicitly instruct that once execution completes, the full **Finishing a Track** close-out sequence from `conductor/workflow.md` must still be run:
+        1. Confirm all `- [ ]` task boxes in `conductor/tracks/<track_id>/plan.md` are ticked `[x]`.
+        2. Run the project's review gate (`conductor-review`, `linear-review`, or `github-review`).
+        3. Verify all `### Quality Gates` pass, including the changelog entry check (where the project keeps one).
+        4. Update the linked issue status per `Done policy` (`explicit` vs `on-merge` in tracker-backed mode, or `conductor/tracks.md` in file-based mode).
+        5. Archive the track directory to `conductor/archive/<track_id>/` (when `Done policy` permits closing in tracker-backed mode, or in file-based mode) and check/update `conductor/product.md` when closing an epic or changing product capabilities.
 
 ### 2.5-L Linear-first track artifacts
 
