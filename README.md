@@ -209,7 +209,11 @@ components or features by you or anyone on your team.
 -   **Product guidelines**: Define standards (e.g. prose style, brand messaging,
     visual identity).
 -   **Tech stack**: Configure technical preferences (e.g. language, database,
-    frameworks).
+    frameworks). `conductor/tech-stack.md` describes the stack as it **now is**
+    (current state only, loaded as project context), while
+    `conductor/tech-stack-log.md` records short dated deviation notes (what
+    changed, why, and the issue) without being loaded into default skill
+    context.
 -   **Workflow**: Set team preferences (e.g. TDD, commit strategy). Uses
     `workflow.md` as a customizable template.
 
@@ -218,6 +222,7 @@ components or features by you or anyone on your team.
 -   `conductor/product.md`
 -   `conductor/product-guidelines.md`
 -   `conductor/tech-stack.md`
+-   `conductor/tech-stack-log.md`
 -   `conductor/workflow.md`
 -   `conductor/code_styleguides/`
 -   `conductor/tracks.md`
@@ -226,6 +231,12 @@ components or features by you or anyone on your team.
 -   `scripts/linear_cli.py` and `scripts/linear_create_issue.py` (copied when Linear is enabled)
 -   `scripts/github_cli.py` (copied when GitHub is enabled)
 -   `scripts/conductor_reconcile.py` (copied when either tracker is enabled)
+
+> **Migrating an existing `tech-stack.md`:** If an older workspace accumulated
+> dated change notes inside `conductor/tech-stack.md`, move those dated notes
+> into `conductor/tech-stack-log.md`, add `-   [Tech Stack Log](./tech-stack-log.md)`
+> under `## Definition` in `conductor/index.md`, and leave current state only in
+> `conductor/tech-stack.md`.
 
 ```bash
 /conductor:conductor-setup
@@ -328,7 +339,7 @@ following commands:
 
 Command                          | Description                                                                             | Generated Artifacts
 :------------------------------- | :-------------------------------------------------------------------------------------- | :------------------
-`/conductor:conductor-setup`     | Scaffolds the project and sets up the Conductor environment. Run this once per project. | `conductor/product.md`<br>`conductor/product-guidelines.md`<br>`conductor/tech-stack.md`<br>`conductor/workflow.md`<br>`conductor/tracks.md`<br>optional `conductor/linear.md` + CLI scripts **or** `conductor/github.md`
+`/conductor:conductor-setup`     | Scaffolds the project and sets up the Conductor environment. Run this once per project. | `conductor/product.md`<br>`conductor/product-guidelines.md`<br>`conductor/tech-stack.md`<br>`conductor/tech-stack-log.md`<br>`conductor/workflow.md`<br>`conductor/tracks.md`<br>optional `conductor/linear.md` + CLI scripts **or** `conductor/github.md`
 `/conductor:conductor-new-track` | Starts a new feature or bug track. File-based: `spec.md` + `plan.md`. Tracker-first: issue as spec + pointer track. | File-based: `spec.md`, `plan.md`, `tracks.md`. Linear-first / GitHub-first: issue, pointer `metadata.json`, `plan.md`
 `/conductor:conductor-implement` | Executes the tasks defined in the current track's plan.                                 | `plan.md` (and `tracks.md` when file-based; issue status when tracker-first); archives to `conductor/archive/<track_id>/` on direct close-out per `Done policy`
 `/conductor:conductor-status`    | Displays the current progress of tracks.                                                | Reads `tracks.md` and/or `tracks/*/metadata.json` + issue status; flags unarchived finished tracks and tracker drift

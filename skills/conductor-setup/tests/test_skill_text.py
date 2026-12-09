@@ -94,3 +94,36 @@ def test_readme_documents_archiving_and_reconciler_drift():
     assert "epics lacking an epic track" in readme
     assert "subIssues" in readme
     assert "subIssuesSummary" in readme
+
+
+def test_setup_skill_creates_and_links_tech_stack_log():
+    """CON-32: conductor-setup writes tech-stack-log.md and links it."""
+    text = _read("conductor-setup", "SKILL.md")
+    assert "conductor/tech-stack-log.md" in text
+    assert "-   [Tech Stack Log](./tech-stack-log.md)" in text
+    tech_stack_pos = text.index("-   [Tech Stack](./tech-stack.md)")
+    tech_log_pos = text.index("-   [Tech Stack Log](./tech-stack-log.md)")
+    assert tech_log_pos > tech_stack_pos
+
+
+def test_context_loading_skills_exclude_tech_stack_log():
+    """CON-32: context-loading skills keep tech-stack-log.md out of loads."""
+    for skill in (
+        "conductor-implement",
+        "conductor-new-track",
+        "conductor-review",
+        "conductor-status",
+        "goldfish-review",
+    ):
+        text = _read(skill, "SKILL.md")
+        assert "tech-stack.md" in text, skill
+        assert "tech-stack-log.md" not in text, skill
+
+
+def test_readme_documents_tech_stack_log_and_migration():
+    """CON-32: README documents tech-stack-log.md and splitting notes."""
+    readme = (SKILLS.parent / "README.md").read_text(encoding="utf-8")
+    assert "conductor/tech-stack-log.md" in readme
+    assert "now is" in readme
+    assert "[Tech Stack Log](./tech-stack-log.md)" in readme
+    assert "Migrating an existing `tech-stack.md`" in readme

@@ -54,8 +54,11 @@ All tasks follow a strict lifecycle:
 7.  **Document Deviations:** If implementation differs from tech stack:
 
     -   **STOP** implementation
-    -   Update `tech-stack.md` with new design
-    -   Add dated note explaining the change
+    -   Update `tech-stack.md` with the new current design (`tech-stack.md`
+        describes the stack as it **now is** — current state only; it never
+        carries dated notes)
+    -   Add a short dated note (what changed, why, and the issue) to
+        `conductor/tech-stack-log.md`
     -   Resume implementation
 
 8.  **Commit Code Changes:**
@@ -243,6 +246,27 @@ Before marking any task complete, verify:
 -   [ ] Works correctly on mobile (if applicable)
 -   [ ] Documentation updated if needed
 -   [ ] No security vulnerabilities introduced
+-   [ ] User-visible changes have an entry in the project's changelog in the same pull request (where the project keeps one)
+
+### Finishing a Track
+
+When all implementation phases of a track are complete, follow these steps to
+close out the track cleanly:
+
+1.  **All Tasks Complete:** Confirm every task box in `plan.md` is ticked
+    (`[x]`).
+2.  **Quality Gates Passed:** Run all project quality gates and confirm they
+    pass (including a changelog entry check where the project keeps one).
+3.  **Issue / Registry Status Updated:** Update the linked issue status
+    according to `Done policy` (`explicit` vs `on-merge` in tracker-backed
+    projects with `conductor/linear.md` or `conductor/github.md`), or mark the
+    track complete in `conductor/tracks.md` in file-based mode.
+4.  **Track Archived:** Move the track directory to
+    `conductor/archive/<track_id>/` via `conductor-implement` or
+    `conductor-review` (when `Done policy` permits closing in tracker-backed
+    mode, or in file-based mode).
+5.  **Product Definition Checked:** Review `conductor/product.md` and update it
+    when the track closes an epic or changes product capabilities.
 
 ## Development Commands
 
@@ -387,6 +411,7 @@ A task is complete when:
 7.  Implementation notes added to `plan.md`
 8.  Changes committed with proper message
 9.  Git note with task summary attached to the commit
+10. User-visible changes have a changelog entry in the same pull request (where the project keeps one)
 
 ## Emergency Procedures
 

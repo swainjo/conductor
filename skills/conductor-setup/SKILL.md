@@ -140,7 +140,7 @@ Define and document the project's technology stack.
 
 2.  **Confirmation & Refinement Loop:** Present the drafted stack to the user. Offer a **single-choice question** with options: **Approve**, **Manual Edit**, or **Refine** (to ask more specific technical questions).
 
-3.  **Action:** Once approved, write the final content to `conductor/tech-stack.md`.
+3.  **Action:** Once approved, write the final content to `conductor/tech-stack.md` (current state only — never include dated notes here), and also write an empty `conductor/tech-stack-log.md` (e.g., `# Tech Stack Log\n`) beside it for future dated deviation notes.
 
 ### 2.4 Code Style Guides
 
@@ -243,7 +243,7 @@ Create `conductor/index.md`. This is the **Single Source of Truth** for all tool
 
 1.  **Explain:** Explain that the `index.md` is the "Handshake" of the project. It maps the entire infrastructure so that any tool or agent can instantly understand the project's context and standards.
 
-2.  **Path Mapping:** Write the following exact structure, linking to the artifacts you created. Include the "Capabilities" section only if you installed agent skills: 
+2.  **Path Mapping:** Ensure an empty `conductor/tech-stack-log.md` (e.g., `# Tech Stack Log\n`) exists on disk if not already present (for example, when resuming a partial setup where `conductor/tech-stack.md` already existed). Then write the following exact structure, linking to the artifacts you created. Include the "Capabilities" section only if you installed agent skills:
 
 ```markdown
 
@@ -254,6 +254,7 @@ Create `conductor/index.md`. This is the **Single Source of Truth** for all tool
     -   [Product Definition](./product.md)
     -   [Product Guidelines](./product-guidelines.md)
     -   [Tech Stack](./tech-stack.md)
+    -   [Tech Stack Log](./tech-stack-log.md)
 
     ## Workflow
 
@@ -277,7 +278,7 @@ Create `conductor/index.md`. This is the **Single Source of Truth** for all tool
     -   [GitHub workspace](./github.md)
     ```
 
-3.  **Integrity Check:** You MUST verify the existence of all linked files on disk. Skip the Linear link (and do not create a dangling one) if the user skipped Linear. Skip the GitHub link if the user skipped GitHub.
+3.  **Integrity Check:** You MUST verify the existence of all linked files on disk (including both `conductor/tech-stack.md` and `conductor/tech-stack-log.md`). Skip the Linear link (and do not create a dangling one) if the user skipped Linear. Skip the GitHub link if the user skipped GitHub.
 
 4.  **Commit Stage:** Stage the entire `conductor/` directory. Create a commit with the message: `conductor(setup): Initialize project context and standards`.
 
