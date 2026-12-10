@@ -2,7 +2,7 @@
 name: conductor-implement
 description: Unified Conductor lifecycle controller for implementing Linear or GitHub epics and issues as well as existing Conductor tracks. Handles target intake, on-demand track creation, execution-mode dispatch, TDD execution, plan reconciliation, and review close-out.
 metadata:
-  version: "1.1"
+  version: "1.0"
 ---
 
 # Conductor Implement Skill
