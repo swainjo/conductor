@@ -190,22 +190,31 @@ def test_execution_modes_reference_exists_and_is_on_demand_only():
 
 
 def test_new_track_skill_covers_execution_modes_and_checkboxes():
-    """CON-27: conductor-new-track covers modes, checkboxes, no auto-run."""
+    """CON-36: conductor-new-track covers sub-flows, modes, /goal, checks."""
     text = _read("conductor-new-track", "SKILL.md")
     assert "## Execution Mode Selection" in text
     assert "## Execution Mode" in text
-    for mode in (
-        "sequential",
-        "swarm",
-        "epic-governor",
-        "teamwork",
-        "[skip-interview]",
-    ):
-        assert mode in text
+    assert "Caller-Provided Issue/Epic Fast Path" in text
+    assert "Legacy Triage-Only Sub-Flow" in text
+    assert "conductor(plan): Add Execution Mode to plan.md" in text
+    assert "return control directly to `conductor-implement`" in text
+    for mode in ("sequential", "swarm", "epic-governor"):
+        assert mode in text, mode
+    assert "Autonomous Goal (/goal)" in text
+    assert "`off` | `on`" in text
+    assert "/goal /conductor-implement <track_id>" in text
+    assert "/goal /swarm" in text
+    assert (
+        "When execution completes, run /conductor-implement <track_id> to "
+        "reconcile plan.md and close out via conductor-review."
+        in text
+    )
+    assert "greenfield" in text.lower() and "/teamwork" in text
+    assert "teamwork [skip-interview]" not in text
     assert "retain standard `- [ ]` task checkboxes" in text
     assert "single-choice" in text
     assert "conductor/tracks/*/metadata.json" in text
-    assert "Never silently invoke `/swarm` or `/teamwork`." in text
+    assert "Never silently invoke `/swarm` or `/goal`." in text
     assert "Finishing a Track" in text
 
 
