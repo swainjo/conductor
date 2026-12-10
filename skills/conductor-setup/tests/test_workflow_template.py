@@ -9,6 +9,7 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "assets" / "workflow.md"
 
 _REQUIRED_HEADINGS = (
     "## Guiding Principles",
+    "## Spec Review (goldfish pass)",
     "## Task Workflow",
     "### Standard Task Workflow",
     "### Task Correction & Plan Amendment Workflows",
@@ -189,3 +190,27 @@ def test_workflow_execution_mode_escalation_guardrails_and_close_out() -> None:
     assert "### Quality Gates" in close_out
     assert "Done policy" in close_out
     assert "conductor/archive/<track_id>/" in close_out
+
+
+def test_workflow_spec_review_goldfish_pass() -> None:
+    """CON-33: workflow.md places Spec Review after Guiding Principles."""
+    text = TEMPLATE.read_text(encoding="utf-8")
+    guiding_pos = text.index("## Guiding Principles")
+    spec_pos = text.index("## Spec Review (goldfish pass)")
+    task_pos = text.index("## Task Workflow")
+    assert guiding_pos < spec_pos < task_pos
+
+    section = _section(text, "## Spec Review (goldfish pass)")
+    for expected in (
+        "goldfish-review",
+        "Linear",
+        "GitHub",
+        "epic",
+        "linear-handoff",
+        "github-handoff",
+        "defined spec",
+        "spec.md",
+        "skip goldfish",
+        "current turn",
+    ):
+        assert expected in section, expected

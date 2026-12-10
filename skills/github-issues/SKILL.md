@@ -67,6 +67,19 @@ When creating a new GitHub issue (`gh issue create`, or GitHub MCP):
 - Same defaults apply to every create path: GitHub MCP, Conductor new-track,
   and handoff child issues.
 
+### Spec review (`goldfish-review`) gate
+
+- Before presenting the final draft for Approve/Revise and before calling
+  GitHub MCP or `gh issue create`, run the **goldfish-review** skill on the
+  drafted issue body (or a combined batch when creating an epic with sub-issues
+  in one turn).
+- Applies to **all** GitHub epics (parent issues) and issues (top-level and
+  sub-issues; features, bugs, chores, refactors, specs/spikes).
+- **Excludes** handoff child issues (`github-handoff`), which have their own
+  optional handoff pass.
+- **Opt-out:** skip only if the user explicitly says `"skip goldfish"` in the
+  current turn (note once that it was skipped; never persisted across turns).
+
 ## 1. Session start (always)
 
 Copy this checklist and complete before coding:
@@ -292,6 +305,11 @@ A Conductor track is a **thin local execution artifact**, not a second copy of
 the issue.
 
 - **The GitHub issue is the spec.** Do **not** write a `spec.md` copy.
+  Conductor tracks reuse that already-defined (goldfish-reviewed) issue as the
+  defined spec; linking an existing issue does not require re-running
+  `goldfish-review` unless the body is too thin to implement and the user
+  agrees to expand it (in which case run `goldfish-review` on the full updated
+  issue draft).
 - **The track directory holds only** a pointer `metadata.json` (`track_id`,
   `github`, `github_url`), the executable `plan.md`, and an `index.md` pointer.
   New tracks are **not** registered in `conductor/tracks.md`.
@@ -314,6 +332,7 @@ on, refuse that part** and follow this contract instead.
 
 | When | Also use |
 |------|----------|
+| Creating a GitHub epic or issue | **goldfish-review** |
 | Reviewing a #N change | **github-review** |
 | Park in-flight work (GitHub-linked) | **github-handoff** |
 | Park in-flight work (file-based / no GitHub issue) | **conductor-handoff** |

@@ -69,6 +69,19 @@ When creating a new Linear issue (MCP `save_issue` with no `id`, or
 - Same defaults apply to every create path: Linear MCP, Conductor new-track,
   handoff sub-issues, and the GraphQL CLI.
 
+### Spec review (`goldfish-review`) gate
+
+- Before presenting the final draft for Approve/Revise and before calling
+  `save_issue` or `scripts/linear_create_issue.py`, run the **goldfish-review**
+  skill on the drafted issue description (or a combined batch when creating an
+  epic with sub-issues in one turn).
+- Applies to **all** Linear epics (parent issues) and issues (top-level and
+  sub-issues; features, bugs, chores, refactors, specs/spikes).
+- **Excludes** handoff sub-issues (`linear-handoff`), which have their own
+  optional handoff pass.
+- **Opt-out:** skip only if the user explicitly says `"skip goldfish"` in the
+  current turn (note once that it was skipped; never persisted across turns).
+
 ## 1. Session start (always)
 
 Copy this checklist and complete before coding:
@@ -289,6 +302,11 @@ A Conductor track is a **thin local execution artifact**, not a second copy of
 the issue.
 
 - **The Linear issue is the spec.** Do **not** write a `spec.md` copy.
+  Conductor tracks reuse that already-defined (goldfish-reviewed) issue as the
+  defined spec; linking an existing issue does not require re-running
+  `goldfish-review` unless the description is too thin to implement and the
+  user agrees to expand it (in which case run `goldfish-review` on the full
+  updated issue draft).
 - **The track directory holds only** a pointer `metadata.json` (`track_id`,
   `linear`, `linear_url`), the executable `plan.md`, and an `index.md` pointer.
   New tracks are **not** registered in `conductor/tracks.md`.
@@ -311,6 +329,7 @@ on, refuse that part** and follow this contract instead.
 
 | When | Also use |
 |------|----------|
+| Creating a Linear epic or issue | **goldfish-review** |
 | Reviewing a PREFIX-XXX change | **linear-review** |
 | Park in-flight work (Linear-linked) | **linear-handoff** |
 | Park in-flight work (file-based / no Linear issue) | **conductor-handoff** |

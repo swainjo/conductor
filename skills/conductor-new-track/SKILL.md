@@ -110,7 +110,9 @@ If neither tracker file exists, follow §2.2 as written.
 
 4.  **Draft `spec.md`:** Once sufficient information is gathered, draft the content for the track's `spec.md` file, including sections like Overview, Functional Requirements, Non-Functional Requirements (if any), Acceptance Criteria, and Out of Scope.
 
-5.  **User Confirmation:**
+5.  **Spec Review (goldfish pass):** Run the **`goldfish-review`** skill on the drafted `spec.md` — required for MVP / Feature tracks, and offered for Bug / Chore / Refactor tracks. Skip only if the user explicitly says `"skip goldfish"` in the current turn (note once that it was skipped).
+
+6.  **User Confirmation:**
     -   Present the drafted Specification to the user for review.
     -   Ask the user to choose how to proceed using a **single-choice question** with options: **Approve** (to proceed to planning) or **Revise** (to suggest changes).
     -   Await user feedback and revise the `spec.md` content until confirmed.
@@ -135,7 +137,15 @@ Use this section **instead of §2.2** when `conductor/linear.md` exists.
       sub-issue. Create that epic track first if it is missing.
     - Draft Overview, Functional Requirements, Acceptance Criteria, and Out of
       Scope using the same questioning rules as §2.2 (one question at a time).
-    - Present the draft; **Approve** or **Revise**.
+      When creating an epic with child sub-issues in one turn, draft the full
+      batch together.
+    - Run **`goldfish-review`** on the drafted issue description (or combined
+      epic + sub-issues batch) **before** presenting the draft for Approve/Revise
+      and creating the issue. Required for all Linear epics and issues
+      (top-level and sub-issues; features, bugs, chores, refactors,
+      specs/spikes); skip only if the user explicitly says `"skip goldfish"` in
+      the current turn (note once that it was skipped).
+    - Present the goldfish summary and final draft; **Approve** or **Revise**.
     - Create the issue via Linear MCP (`save_issue`), else
       `scripts/linear_create_issue.py`. Defaults: top-level **Triage**; sub-issue
       **Backlog** + `parentId`. Map track type → Class label from `linear.md`.
@@ -145,8 +155,14 @@ Use this section **instead of §2.2** when `conductor/linear.md` exists.
     - Resolve PREFIX-XXX from the prompt, URL, or user. Fetch the issue (MCP,
       else CLI, else paste). Restate title, status, and acceptance criteria.
     - If the issue has a parent, run the epic track check.
-    - If the description is too thin to implement, ask whether to add
-      acceptance criteria on the issue before planning.
+    - The existing Linear issue is the defined spec — do **not** force a
+      redundant `goldfish-review` pass when the description is complete. If the
+      description is too thin to implement, ask whether to add acceptance
+      criteria on the issue before planning; if the user agrees, run
+      **`goldfish-review`** on the **full updated issue draft** (existing
+      description plus proposed additions, unless `"skip goldfish"` is given in
+      the current turn) and get **Approve** / **Revise** before editing the
+      issue.
 
 5.  **Confirm** the issue is the source of truth. Do not write `spec.md`.
 
@@ -171,7 +187,15 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
       sub-issue. Create that epic track first if it is missing.
     - Draft Overview, Functional Requirements, Acceptance Criteria, and Out of
       Scope using the same questioning rules as §2.2 (one question at a time).
-    - Present the draft; **Approve** or **Revise**.
+      When creating an epic with child sub-issues in one turn, draft the full
+      batch together.
+    - Run **`goldfish-review`** on the drafted issue body (or combined epic +
+      sub-issues batch) **before** presenting the draft for Approve/Revise and
+      creating the issue. Required for all GitHub epics and issues (top-level
+      and sub-issues; features, bugs, chores, refactors, specs/spikes); skip
+      only if the user explicitly says `"skip goldfish"` in the current turn
+      (note once that it was skipped).
+    - Present the goldfish summary and final draft; **Approve** or **Revise**.
     - Create the issue via GitHub MCP, else `gh issue create` (`--parent N` for
       a sub-issue). Defaults: **open**. Map track type → Class label from
       `github.md`.
@@ -182,8 +206,13 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
       `gh issue view`, else paste). Restate title, state, and acceptance
       criteria.
     - If the issue has a parent, run the epic track check.
-    - If the body is too thin to implement, ask whether to add acceptance
-      criteria on the issue before planning.
+    - The existing GitHub issue is the defined spec — do **not** force a
+      redundant `goldfish-review` pass when the body is complete. If the body
+      is too thin to implement, ask whether to add acceptance criteria on the
+      issue before planning; if the user agrees, run **`goldfish-review`** on
+      the **full updated issue draft** (existing body plus proposed additions,
+      unless `"skip goldfish"` is given in the current turn) and get
+      **Approve** / **Revise** before editing the issue.
 
 5.  **Confirm** the issue is the source of truth. Do not write `spec.md`.
 

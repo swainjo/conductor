@@ -226,3 +226,134 @@ def test_readme_documents_execution_mode_selection():
         "Finishing a Track",
     ):
         assert expected in readme
+
+
+def _split_frontmatter(text: str) -> tuple[str, str]:
+    """Return ``(frontmatter, stripped_body)`` for a Markdown rule file."""
+    lines = text.split("\n")
+    assert lines[0] == "---"
+    end = lines.index("---", 1)
+    return "\n".join(lines[1:end]), "\n".join(lines[end + 1 :]).strip("\n")
+
+
+def test_goldfish_rule_frontmatter_length_and_clauses() -> None:
+    """CON-33: always-on goldfish rule has valid frontmatter and clauses."""
+    rule_path = (
+        SKILLS.parent / "rules" / "conductor_goldfish_spec_review.md"
+    )
+    assert rule_path.is_file(), f"missing rule: {rule_path}"
+    front, body = _split_frontmatter(rule_path.read_text(encoding="utf-8"))
+    front_lines = front.splitlines()
+    assert "trigger: always_on" in front_lines
+    assert "alwaysApply: true" in front_lines
+    desc_lines = [
+        line for line in front_lines if line.startswith("description:")
+    ]
+    assert desc_lines and desc_lines[0].split(":", 1)[1].strip()
+    assert 0 < len(body.split("\n")) <= 20
+
+    for expected in (
+        "goldfish-review",
+        "Linear",
+        "GitHub",
+        "parent issue",
+        "linear-handoff",
+        "github-handoff",
+        "skip goldfish",
+        "current turn",
+        "defined spec",
+    ):
+        assert expected in body
+
+
+def test_issue_skills_enforce_goldfish_review_gate() -> None:
+    """CON-33: linear-issues and github-issues enforce goldfish on create."""
+    cases = (
+        (
+            "linear-issues",
+            "## Creating issues (default status)",
+            "linear-handoff",
+        ),
+        (
+            "github-issues",
+            "## Creating issues (default state)",
+            "github-handoff",
+        ),
+    )
+    for skill, heading, handoff in cases:
+        text = _read(skill, "SKILL.md")
+        assert heading in text, skill
+        assert "### Spec review (`goldfish-review`) gate" in text, skill
+        assert handoff in text, skill
+        assert "skip goldfish" in text, skill
+        assert "current turn" in text, skill
+        assert "defined spec" in text, skill
+        pair_section = text.split("## 7. Pair with other skills", 1)[1]
+        assert "**goldfish-review**" in pair_section, skill
+
+
+def test_new_track_skill_enforces_goldfish_review() -> None:
+    """CON-33: conductor-new-track wires goldfish into §2.2, §2.2-L, §2.2-G."""
+    text = _read("conductor-new-track", "SKILL.md")
+    sec_22 = text.split("### 2.2 Interactive Specification", 1)[1].split(
+        "### 2.2-L", 1
+    )[0]
+    step5 = "5.  **Spec Review (goldfish pass):**"
+    step6 = "6.  **User Confirmation:**"
+    assert step5 in sec_22
+    assert step6 in sec_22
+    assert sec_22.index(step5) < sec_22.index(step6)
+    assert "goldfish-review" in sec_22
+
+    sec_22l = text.split("### 2.2-L", 1)[1].split("### 2.2-G", 1)[0]
+    sec_22g = text.split("### 2.2-G", 1)[1].split("### 2.3", 1)[0]
+    for label, section in (("§2.2-L", sec_22l), ("§2.2-G", sec_22g)):
+        for expected in (
+            "goldfish-review",
+            "skip goldfish",
+            "current turn",
+            "defined spec",
+            "full updated issue draft",
+        ):
+            assert expected in section, f"{label} missing {expected}"
+
+
+def test_goldfish_review_skill_covers_standalone_issue_creation() -> None:
+    """CON-33: goldfish-review covers standalone Linear/GitHub creation."""
+    text = _read("goldfish-review", "SKILL.md")
+    for expected in (
+        "gh issue create",
+        "linear_create_issue.py",
+        "linear-handoff",
+        "github-handoff",
+        "combined packet",
+        "current turn",
+        "defined spec",
+        "full updated issue draft",
+        "(none)",
+        "rules/conductor_goldfish_spec_review.md",
+    ):
+        assert expected in text, expected
+    assert "step 4 → 5" not in text
+
+
+def test_readme_documents_goldfish_spec_review() -> None:
+    """CON-33: README documents the goldfish rule and host loading."""
+    readme = (SKILLS.parent / "README.md").read_text(encoding="utf-8")
+    tracker_heading = "## 🧭 Tracker source of truth"
+    goldfish_heading = "## 🐟 Goldfish spec review"
+    assert tracker_heading in readme
+    assert goldfish_heading in readme
+    assert readme.index(goldfish_heading) > readme.index(tracker_heading)
+    section = readme.split(goldfish_heading, 1)[1].split("## ", 1)[0]
+    for expected in (
+        "rules/conductor_goldfish_spec_review.md",
+        "trigger: always_on",
+        "alwaysApply: true",
+        "skip goldfish",
+        "defined spec",
+        "tracker_rule.py",
+        "conductor/workflow.md",
+        "best-effort",
+    ):
+        assert expected in section, expected

@@ -1,15 +1,17 @@
 ---
 name: goldfish-review
 description: >
-  Elephant/goldfish spec check: before a spec is approved, hand the draft to a
-  fresh zero-context subagent (the goldfish) and make it explain how it would
-  build the work from the text alone; every guess, ambiguity or untestable
-  criterion it reports is context still stuck in the author's head (the
-  elephant) and gets written into the spec. Use in conductor-new-track after
-  drafting spec.md, a Linear issue description or a GitHub issue body and
-  BEFORE asking the user to Approve/Revise; optionally on plan.md before plan
-  approval and on handoff notes. Also use when the user says "goldfish this",
-  "cold-read the spec", or "could a fresh session build from this?".
+  Elephant/goldfish spec check: before a spec or Linear/GitHub epic or issue is
+  created or approved, hand the draft to a fresh zero-context subagent (the
+  goldfish) and make it explain how it would build the work from the text alone;
+  every guess, ambiguity or untestable criterion it reports is context still
+  stuck in the author's head (the elephant) and gets written into the spec.
+  Required before creating any Linear or GitHub epic (parent issue) or work
+  issue (standalone or via conductor-new-track §2.2-L / §2.2-G, excluding
+  handoff sub-issues); required for MVP/Feature file-based spec.md tracks and
+  offered for others; optional on plan.md and handoff notes. Also use when the
+  user says "goldfish this", "cold-read the spec", or "could a fresh session
+  build from this?".
 ---
 
 # Goldfish review (elephant/goldfish spec check)
@@ -17,12 +19,12 @@ description: >
 Specs are written by the agent that remembers everything and read later by
 agents that remember nothing (`conductor-implement`, a handoff, a new session).
 The author can't see its own gaps because it fills them from memory. This skill
-makes that failure visible before approval.
+makes that failure visible before approval and issue creation.
 
 | Role | Who | Sees | Job |
 |---|---|---|---|
-| **Elephant** | The agent running `conductor-new-track` | Whole conversation, project docs, every decision and its reason | Writes the spec; triages goldfish findings; fixes the spec |
-| **Goldfish** | A fresh subagent started for this check | Only the draft plus the project docs a future session would also have | Explains how it would build the work; reports every guess |
+| **Elephant** | The agent drafting a spec or Linear/GitHub epic or issue (standalone or in `conductor-new-track`) | Whole conversation, repo, project docs (if any), every decision and its reason | Writes the draft; triages goldfish findings; fixes the draft |
+| **Goldfish** | A fresh subagent started for this check | Only the draft plus repo files (and `conductor/` project docs when present) | Explains how it would build the work; reports every guess |
 
 **The rule:** if the goldfish cannot build from the spec, the spec is not done.
 A goldfish guess is a spec gap, not a goldfish failure.
@@ -31,15 +33,17 @@ A goldfish guess is a spec gap, not a goldfish failure.
 
 | Point | Required? |
 |---|---|
-| `conductor-new-track` §2.2 step 4 → 5 (file-based `spec.md`), after the draft, before Approve/Revise | Required for MVP / Feature tracks |
-| §2.2-L / §2.2-G **Create**: after the issue draft, before `save_issue` / `gh issue create` | Same as above |
-| §2.2-L / §2.2-G **Link**: when the fetched issue is the spec | Run it; findings become proposed acceptance-criteria additions on the issue |
-| Bug / Chore / Refactor tracks | Offer it; skip if the user declines |
-| §2.3 `plan.md`, before plan approval | Optional (plan pass below) |
-| Handoff notes (`conductor-handoff`, `linear-handoff`, `github-handoff`) | Optional |
+| Standalone Linear or GitHub epic (parent issue) or issue creation (MCP, `gh issue create`, `scripts/linear_create_issue.py`) | **Required** for all epics and issues (top-level and sub-issues; features, bugs, chores, refactors, specs/spikes). Excludes handoff sub-issues (`linear-handoff` / `github-handoff`). Batch creation (epic + sub-issues in one turn) may use one combined packet. |
+| `conductor-new-track` §2.2-L / §2.2-G **Create** (after drafting, before Approve/Revise and issue creation) | **Required** for all epics and issues (same rule as standalone above). |
+| `conductor-new-track` §2.2-L / §2.2-G **Link** (existing Linear/GitHub issue) | **Not required** when the existing issue is already a complete defined spec. Run on the **full updated issue draft** (existing text + proposed additions) only if the issue is too thin to implement and the user agrees to expand acceptance criteria. |
+| `conductor-new-track` §2.2 (file-based `spec.md`, after Draft, before User Confirmation) | Required for MVP / Feature tracks; offered for Bug / Chore / Refactor tracks. |
+| §2.3 `plan.md`, before plan approval | Optional (plan pass below). |
+| Handoff notes (`conductor-handoff`, `linear-handoff`, `github-handoff`) | Optional (handoff pass below). |
 
-The user can always opt out with "skip goldfish". Say once that it was skipped
-and continue.
+The user can always opt out by explicitly saying `"skip goldfish"` in the
+**current turn** (applies to the creation or Link-expansion request(s) in that
+turn only; never persisted across turns). Say once that it was skipped and
+continue.
 
 ## Procedure
 
@@ -48,18 +52,25 @@ and continue.
 - Make sure the draft records the **why** behind each non-obvious decision
   (a short "Decisions" list is enough). Rationale is exactly what the goldfish
   will lack.
-- Write the draft to a scratch file (e.g. the session scratchpad, or
-  `conductor/tracks/<track_id>/spec.draft.md` if no scratch dir exists; delete
-  it afterwards). The goldfish reads files, not your conversation.
+- When creating an epic together with child sub-issues in one turn, you may put
+  the epic and all drafted sub-issues into one combined draft file (combined
+  packet) so the goldfish checks cross-issue boundaries as well.
+- Write the draft to a scratch file (e.g. the session scratchpad, or a
+  temporary draft file such as `conductor/tracks/<track_id>/spec.draft.md` or
+  `/tmp/goldfish-spec-draft.md` when no track directory exists; delete it
+  afterwards). The goldfish reads files, not your conversation.
 
 ### 2. Build the goldfish packet
 
 Give the goldfish **paths, not summaries**:
 
 - The draft file.
-- Project docs a future session would also load: `conductor/product.md`,
-  `conductor/product-guidelines.md`, `conductor/tech-stack.md`,
-  `conductor/workflow.md`, `conductor/code_styleguides/`.
+- When `conductor/` exists in the repo, project docs a future session would
+  also load: `conductor/product.md`, `conductor/product-guidelines.md`,
+  `conductor/tech-stack.md`, `conductor/workflow.md`,
+  `conductor/code_styleguides/`.
+- When the repo has no `conductor/` docs, pass the draft file and repository
+  read access alone.
 - Read access to the repo.
 
 Never include: the chat transcript, your own summary of intent, the user's
@@ -69,14 +80,15 @@ the spec or the repo defeats the check.
 ### 3. Spawn the goldfish
 
 Use a **fresh** subagent (Claude Code: `Agent` tool, general-purpose, not
-`fork`; read-only work). Prompt template:
+`fork`; read-only work). Prompt template (omit `Project docs:` or set it to
+`(none)` when `conductor/` is absent):
 
 ```
 You are about to implement a piece of work with NO other context than the
 files below. Nobody can answer questions. Do not edit any file.
 
 Spec draft: <path>
-Project docs: <paths>
+Project docs: <paths, or (none) when conductor/ is absent>
 Repository: current working directory (read freely)
 
 Return, in this order:
@@ -107,8 +119,9 @@ Then give each finding one verdict:
 
 - **FIX** — you know the answer (it's in your head or the conversation): write
   it into the spec.
-- **ASK** — you don't know either: ask the user, one question at a time, per
-  `conductor-new-track`'s interaction rules.
+- **ASK** — you don't know either: ask the user one question at a time (using
+  native choice UI when available, or `conductor-new-track`'s interaction rules
+  when inside a track).
 - **DISMISS** — only when the answer is already in a file the goldfish could
   read and it missed it. State the file. "I know what was meant" is never a
   reason to dismiss.
@@ -131,8 +144,8 @@ Goldfish review (round N of max 2): VERDICT
 - Open: <anything left>
 ```
 
-Then continue `conductor-new-track` exactly as written (Approve/Revise; for
-Linear/GitHub, create the issue only after approval).
+Then hand back to **Approve / Revise** before creating or updating the
+Linear/GitHub issue (or continuing `conductor-new-track` exactly as written).
 
 ## Plan pass (optional, §2.3)
 
@@ -149,17 +162,31 @@ redo?" Any wrong answer is a missing line in the handoff note.
 
 ## Wiring it into a project
 
-Skills trigger on their description, but the reliable hook is the project's
-`conductor/workflow.md`, which `conductor-new-track` reads during its handshake.
-Add:
+Antigravity (`trigger: always_on`) and Cursor (`alwaysApply: true`) auto-load
+`rules/conductor_goldfish_spec_review.md` whenever creating Linear or GitHub
+epics or issues. For Claude Code, Gemini CLI, and project-level visibility,
+`conductor-setup` includes the following section in `conductor/workflow.md`
+(matching `skills/conductor-setup/assets/workflow.md`):
 
 ```markdown
 ## Spec Review (goldfish pass)
 
-During `conductor-new-track`, after drafting the spec (spec.md, Linear issue
-description or GitHub issue body) and before asking for Approve/Revise, run the
-**goldfish-review** skill. Required for MVP/Feature tracks, offered for others.
-The user may say "skip goldfish".
+Before creating any Linear or GitHub epic (parent issue) or issue (top-level or
+sub-issue; features, bugs, chores, refactors, specs/spikes — standalone or via
+`conductor-new-track`), run the **goldfish-review** skill on the draft (or a
+combined batch when creating an epic with sub-issues), triage findings, and get
+user Approve/Revise before creating the issue.
+
+- **Excludes** handoff sub-issues (`linear-handoff` / `github-handoff`).
+- **Conductor tracks use the defined spec:** linking an existing Linear or
+  GitHub issue in `conductor-new-track` reuses that defined spec without
+  re-running `goldfish-review` unless the issue is too thin to implement and
+  the user agrees to expand acceptance criteria (in which case run
+  `goldfish-review` on the full updated issue draft).
+- **File-based mode (`spec.md`):** required for MVP / Feature tracks and
+  offered for Bug / Chore / Refactor tracks.
+- **Opt-out:** the user may say `"skip goldfish"` in the current turn (note
+  once that it was skipped; never persisted across turns).
 ```
 
 ## Don'ts
@@ -178,8 +205,10 @@ The user may say "skip goldfish".
 ## Related skills
 
 - **`conductor-new-track`**: the spec and plan flow this check plugs into.
-- **`linear-issues`** / **`github-issues`**: the issue is the spec in
-  tracker-first mode; the goldfish reads the issue draft.
+- **`linear-issues`** / **`github-issues`**: the issue is the defined spec in
+  tracker-first mode; `goldfish-review` gates issue creation before tracks use
+  it.
 - **`conductor-handoff`** / **`linear-handoff`** / **`github-handoff`**: handoff
-  notes benefit from the same cold read.
+  notes are excluded from the issue-creation gate and have their own optional
+  handoff pass.
 - **`conductor-implement`**: the real goldfish this check simulates.

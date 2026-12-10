@@ -512,6 +512,35 @@ lifecycle status; `plan.md` markers and `tracks.md` do not.
 
 --------------------------------------------------------------------------------
 
+## 🐟 Goldfish spec review
+
+Before creating any Linear or GitHub epic (parent issue) or issue (top-level or
+sub-issue; features, bugs, chores, refactors, specs/spikes — standalone or via
+`conductor-new-track`), Conductor runs the **`goldfish-review`** cold-read spec
+check on the draft (or combined epic + sub-issues batch) before Approve/Revise
+and issue creation.
+
+- **Always-on rule:** `rules/conductor_goldfish_spec_review.md` is auto-loaded
+  by Antigravity (`trigger: always_on`) and Cursor (`alwaysApply: true`)
+  whenever creating Linear or GitHub epics or issues, with or without
+  `conductor/` in the repo.
+- **Exclusions & opt-out:** Handoff sub-issues (`linear-handoff` /
+  `github-handoff`) are excluded. Users can skip a pass by explicitly saying
+  `"skip goldfish"` in the current turn (never persisted across turns).
+- **Conductor tracks use the defined spec:** In Linear-first and GitHub-first
+  projects, the created issue is the defined spec; linking an existing complete
+  issue in `conductor-new-track` reuses it without re-running `goldfish-review`
+  unless the description/body is too thin to implement and the user agrees to
+  expand it.
+- **Claude Code & Gemini CLI:** `tracker_rule.py` does **not** install
+  `rules/conductor_goldfish_spec_review.md`. On hosts that do not auto-load
+  `rules/`, enforcement runs through `conductor/workflow.md` and the tracker /
+  `conductor-new-track` skills in Conductor repos, and relies on
+  `goldfish-review/SKILL.md`'s description trigger (best-effort) when
+  `conductor/` is absent.
+
+--------------------------------------------------------------------------------
+
 ## 💡 Best Practices for Task Corrections
 
 When a task or phase in your Conductor project wasn't completed correctly, you
