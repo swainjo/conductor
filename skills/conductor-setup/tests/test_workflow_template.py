@@ -122,22 +122,24 @@ def test_workflow_changelog_in_quality_gates_and_definition_of_done() -> None:
 
 
 def test_workflow_execution_mode_selection_modes_and_coupling() -> None:
-    """Execution Mode Selection defines canonical modes and coupling."""
+    """Execution Mode Selection defines tracked modes and coupling."""
     text = TEMPLATE.read_text(encoding="utf-8")
     section = _section(text, "## Execution Mode Selection")
 
-    for mode in ("sequential", "swarm", "epic-governor", "teamwork"):
+    for mode in ("sequential", "swarm", "epic-governor"):
         assert f"`{mode}`" in section
-    assert "`[skip-interview]`" in section
+    assert "`[skip-interview]`" not in section
 
+    coupling_section = _section(section, "### Write-Set Coupling Classes")
     for coupling in ("Disjoint", "Interface-Coupled", "Tightly Coupled"):
-        assert f"`{coupling}`" in section
+        assert f"`{coupling}`" in coupling_section
+    assert "teamwork" not in coupling_section
 
     assert "`- [ ]`" in section
 
 
 def test_workflow_execution_mode_rubric_and_routing() -> None:
-    """Execution Mode Selection includes the 5-axis rubric and routing."""
+    """Execution Mode Selection covers rubric, routing, /teamwork, /goal."""
     text = TEMPLATE.read_text(encoding="utf-8")
     section = _section(text, "## Execution Mode Selection")
 
@@ -152,11 +154,27 @@ def test_workflow_execution_mode_rubric_and_routing() -> None:
         assert dimension in section
     assert "1–3 Scale" in section
 
+    rubric = _section(section, "### 5-Axis Decision Rubric (1–3 Scale)")
+    assert "goldfish-review" in rubric
+    assert "Autonomous Goal (/goal): on" in rubric
+
     routing = _section(section, "### Deterministic Routing Rules")
     assert "conductor/tracks/*/metadata.json" in routing
-    assert "[skip-interview]" in routing
-    assert "Stages 1–2" in routing
-    assert "explicit acceptance criteria" in routing
+    assert "teamwork" not in routing
+
+    greenfield = _section(section, "### Greenfield Exception (/teamwork)")
+    assert "/teamwork" in greenfield
+    assert "greenfield" in greenfield
+    assert "conductor-new-track" in greenfield
+    assert "conductor-implement" in greenfield
+
+    goal = _section(
+        section, "### Orthogonal Modifier: Autonomous Goal (/goal)"
+    )
+    assert "Autonomous Goal (/goal): off | on" in goal
+    assert "Done policy" in goal
+    assert "Decide" in goal
+    assert "Stop now" in goal
 
 
 def test_workflow_execution_mode_escalation_guardrails_and_close_out() -> None:
@@ -169,27 +187,33 @@ def test_workflow_execution_mode_escalation_guardrails_and_close_out() -> None:
     )
     for rule in (
         "`sequential -> swarm`",
-        "`sequential -> teamwork`",
-        "`teamwork -> swarm`",
+        "`sequential -> epic-governor`",
         "`swarm -> sequential`",
+        "`epic-governor -> sequential`",
     ):
         assert rule in transitions
+    assert "teamwork" not in transitions
 
     guardrails = _section(section, "### Guardrails and Anti-Patterns")
-    assert "Never swarm a single hot file" in guardrails
-    assert "Never pass `[skip-interview]` with a thin or unlocked spec" in (
-        guardrails
-    )
-    assert "Never spawn `teamwork` for small tasks" in guardrails
-    assert "Never over-split channels or workers" in guardrails
-    assert "Done Gate" in guardrails
-    assert "review gate" in guardrails
+    for phrase in (
+        "Never swarm a single hot file",
+        "Never hand off a tracked epic or issue to /teamwork",
+        "Never over-split channels or workers",
+        "Never enter multi-agent modes without an explicit Done Gate",
+        "Never skip the final review gate",
+        "Never let /goal auto-waive Done policy or product decisions",
+    ):
+        assert phrase in guardrails
 
     close_out = _section(section, "### Close-Out Invariant")
+    assert "teamwork" not in close_out
+    assert "`swarm`" in close_out
+    assert "`epic-governor`" in close_out
     assert "### Finishing a Track" in close_out
     assert "### Quality Gates" in close_out
     assert "Done policy" in close_out
     assert "conductor/archive/<track_id>/" in close_out
+    assert "conductor/product.md" in close_out
 
 
 def test_workflow_spec_review_goldfish_pass() -> None:

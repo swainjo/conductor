@@ -58,17 +58,38 @@ Before starting the planning process, you MUST locate and read the project's fou
 
 Adhere to this sequence precisely.
 
+-   **Standalone Invocation & File-Based Mode:** Execute §2.1–§2.5 in full as
+    written below.
+-   **Sub-Flow Invocation (`conductor-implement`):**
+    -   **Caller-Provided Issue/Epic Fast Path:** When invoked internally by
+        `conductor-implement` with an already-resolved Linear (`PREFIX-XXX`) or
+        GitHub (`#N`) issue or parent epic ID, follow the fast-path overrides
+        in §2.1, §2.2-L / §2.2-G, and §2.5 step 8 (still running §2.3 and §2.4).
+    -   **Legacy Triage-Only Sub-Flow:** When invoked internally by
+        `conductor-implement` on an existing track whose `plan.md` lacks
+        `## Execution Mode`, verify context from §1.2 is loaded and jump
+        directly to the **Legacy Triage-Only Sub-Flow** in §2.3.
+
 ### 2.1 Track Description & Classification
 
 1.  **Load Project Context:** Read and process the core project documents linked in `conductor/index.md`.
 2.  **Acquire Track Description:**
-    -   If the task description was not provided in the initial request, ask the
-        user an **open question** to provide a brief description of the track
-        (e.g., MVP/initial implementation, feature, bug fix, chore, etc.) they
-        wish to start.
-3.  **Infer & Confirm Type:** Analyze the description to determine the track
-    type (e.g., MVP, Feature, Bug, Chore, Refactor). Ask the user for
-    confirmation using a **Yes/No question**.
+    -   *Caller-Provided Issue/Epic Fast Path:* Skip this step when invoked
+        internally by `conductor-implement` with an already-resolved Linear
+        (`PREFIX-XXX`) or GitHub (`#N`) issue/epic ID.
+    -   Otherwise, if the task description was not provided in the initial
+        request, ask the user an **open question** to provide a brief
+        description of the track (e.g., MVP/initial implementation, feature, bug
+        fix, chore, etc.) they wish to start.
+3.  **Infer & Confirm Type:**
+    -   *Caller-Provided Issue/Epic Fast Path:* Skip the Yes/No confirmation
+        prompt and infer the track type automatically from the issue's `Class`
+        label (e.g., `Feature` -> Feature, `Bug` -> Bug, `Chore` -> Chore,
+        `Improvement` -> Feature) or issue title, then proceed directly to
+        `### 2.1a`.
+    -   Otherwise, analyze the description to determine the track type (e.g.,
+        MVP, Feature, Bug, Chore, Refactor) and ask the user for confirmation
+        using a **Yes/No question**.
 
 ### 2.1a Tracker-backend branch
 
@@ -125,10 +146,15 @@ Use this section **instead of §2.2** when `conductor/linear.md` exists.
     gather the same details as a `spec.md`, write them onto the issue
     description, and keep only a local `plan.md`.
 
-2.  **Create or link:** Ask using a **single-choice question**:
-    - **Create a new Linear issue (Recommended)** when this work has no ticket yet.
-    - **Link an existing issue** when the user already has PREFIX-XXX / a URL.
-    - Other (User-defined input)
+2.  **Create or link:**
+    -   *Caller-Provided Issue/Epic Fast Path:* When invoked internally by
+        `conductor-implement` with an already-resolved `PREFIX-XXX` issue/epic
+        ID, **skip this question** and enter **Step 4 (If Link)** directly using
+        the provided ID.
+    -   Otherwise, ask using a **single-choice question**:
+        - **Create a new Linear issue (Recommended)** when this work has no ticket yet.
+        - **Link an existing issue** when the user already has PREFIX-XXX / a URL.
+        - Other (User-defined input)
 
 3.  **If Create:**
     - Ask whether this is a **top-level issue** or a **sub-issue** (parent PREFIX-XXX).
@@ -152,12 +178,16 @@ Use this section **instead of §2.2** when `conductor/linear.md` exists.
     - Record `linear` id and `linear_url`.
 
 4.  **If Link:**
-    - Resolve PREFIX-XXX from the prompt, URL, or user. Fetch the issue (MCP,
-      else CLI, else paste). Restate title, status, and acceptance criteria.
-    - If the issue has a parent, run the epic track check.
+    - Resolve PREFIX-XXX from the caller-provided ID, prompt, URL, or user.
+      Fetch the issue (MCP, else CLI, else paste). Restate title, status, and
+      acceptance criteria.
+    - If the issue has a parent, run the **epic track check** (ensure the
+      parent epic has a track in `conductor/tracks/*/metadata.json` with
+      `linear` = parent id and one plan phase per sub-issue; create that
+      parent epic track first if it is missing).
     - The existing Linear issue is the defined spec — do **not** force a
       redundant `goldfish-review` pass when the description is complete. If the
-      description is too thin to implement, ask whether to add acceptance
+      description is too thin to implement, offer to expand/add acceptance
       criteria on the issue before planning; if the user agrees, run
       **`goldfish-review`** on the **full updated issue draft** (existing
       description plus proposed additions, unless `"skip goldfish"` is given in
@@ -175,10 +205,15 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
     gather the same details as a `spec.md`, write them onto the issue
     body, and keep only a local `plan.md`.
 
-2.  **Create or link:** Ask using a **single-choice question**:
-    - **Create a new GitHub issue (Recommended)** when this work has no ticket yet.
-    - **Link an existing issue** when the user already has `#N` / a URL.
-    - Other (User-defined input)
+2.  **Create or link:**
+    -   *Caller-Provided Issue/Epic Fast Path:* When invoked internally by
+        `conductor-implement` with an already-resolved `#N` (or `owner/repo#N`)
+        issue/epic ID, **skip this question** and enter **Step 4 (If Link)**
+        directly using the provided ID.
+    -   Otherwise, ask using a **single-choice question**:
+        - **Create a new GitHub issue (Recommended)** when this work has no ticket yet.
+        - **Link an existing issue** when the user already has `#N` / a URL.
+        - Other (User-defined input)
 
 3.  **If Create:**
     - Ask whether this is a **top-level issue** or a **sub-issue** (parent `#N`).
@@ -202,13 +237,16 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
     - Record `github` id (`owner/repo#N`) and `github_url`.
 
 4.  **If Link:**
-    - Resolve `#N` from the prompt, URL, or user. Fetch the issue (MCP, else
-      `gh issue view`, else paste). Restate title, state, and acceptance
-      criteria.
-    - If the issue has a parent, run the epic track check.
+    - Resolve `#N` from the caller-provided ID, prompt, URL, or user. Fetch
+      the issue (MCP, else `gh issue view`, else paste). Restate title, state,
+      and acceptance criteria.
+    - If the issue has a parent, run the **epic track check** (ensure the
+      parent epic has a track in `conductor/tracks/*/metadata.json` with
+      `github` = parent id and one plan phase per sub-issue; create that
+      parent epic track first if it is missing).
     - The existing GitHub issue is the defined spec — do **not** force a
       redundant `goldfish-review` pass when the body is complete. If the body
-      is too thin to implement, ask whether to add acceptance criteria on the
+      is too thin to implement, offer to expand/add acceptance criteria on the
       issue before planning; if the user agrees, run **`goldfish-review`** on
       the **full updated issue draft** (existing body plus proposed additions,
       unless `"skip goldfish"` is given in the current turn) and get
@@ -220,7 +258,7 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
 
 1.  **State Your Goal:** Inform the user that you are now proceeding to triage the execution mode and create an implementation plan based on the approved specification.
 
-2.  **Strategic Action:** Explain that the `plan.md` is the execution roadmap. It evaluates how work units couple, selects the right execution mode (`sequential`, `swarm`, `epic-governor`, or `teamwork`), and breaks down the specification into verifiable phases and tasks following the project's **Workflow** (e.g., TDD requirements).
+2.  **Strategic Action:** Explain that the `plan.md` is the execution roadmap. It evaluates how work units couple, selects the right canonical execution mode (`sequential`, `swarm`, or `epic-governor`, optionally paired with the orthogonal `Autonomous Goal (/goal)` modifier), and breaks down the specification into verifiable phases and tasks following the project's **Workflow** (e.g., TDD requirements).
 
 3.  **Triage Execution Mode (Coupling & Rubric):**
     *   Read the confirmed specification: `spec.md` when file-based, the
@@ -244,21 +282,34 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
     *   Score the **5-axis rubric** (1–3 scale): `Requirement Ambiguity`,
         `Parallelizability`, `Scope & Horizon`, `Verification Rigor`, and
         `Desired Oversight`.
-    *   Select the canonical mode using the routing rules in `workflow.md`:
-        -   `sequential` (default; host Orchestrator / single thread)
-        -   `swarm` (clear requirements, `>= 3` mostly disjoint units or
+    *   Select the canonical tracked mode exclusively from `sequential`,
+        `swarm`, or `epic-governor` using the routing rules in `workflow.md`:
+        -   `sequential` (default; host Orchestrator / single thread — use
+            when work is `Tightly Coupled`, fits cleanly in one PR/thread, or
+            high `Requirement Ambiguity` needs spec clarification and locking
+            via `goldfish-review` before parallel fan-out)
+        -   `swarm` (clear/locked requirements, `>= 3` mostly disjoint units or
             author + independent verifier separation, direct board/worker
-            control)
+            control; freeze shared contracts first when `Interface-Coupled`)
         -   `epic-governor` (parent epic spanning multiple sub-issues or wave
-            dependencies)
-        -   `teamwork` (multi-milestone / long horizon, high ambiguity needing
-            a scoping interview, or formal multi-role audit gates)
-        -   `teamwork [skip-interview]` (**ONLY** when Stages 1–2 or
-            `goldfish-review` already produced a signed-off, unambiguous spec
-            with locked acceptance criteria; never pass `[skip-interview]` with
-            a thin or open-ended spec)
+            dependencies requiring formal milestone and seam audit gates;
+            requires a parent epic track in `conductor/tracks/*/metadata.json`)
+    *   **Greenfield-Only `/teamwork` Boundary:** `/teamwork` is reserved
+        strictly for greenfield projects with no epic or Conductor track yet.
+        Tracked work routes exclusively to `sequential`, `swarm`, or
+        `epic-governor` — never route or hand off a Conductor track or linked
+        issue to `/teamwork`.
+    *   **Orthogonal `Autonomous Goal (/goal)` Modifier:** Default
+        `Autonomous Goal (/goal)` to `off` without adding an extra prompt. Set
+        `Autonomous Goal (/goal): on` **only** when the user explicitly opts
+        into unattended or overnight persistence toward a verified Done Gate
+        (via the initial request or mode confirmation). Enabling `/goal`
+        **never** waives `Done policy`, unapproved production deploys,
+        destructive operations outside the repo or against real databases, or
+        `epic-governor` Section 5 product decisions (`Decide` / `Stop now`).
     *   **Confirm Execution Mode:** Present the coupling classification, 5-axis
-        scores, and recommended mode to the user using a **single-choice
+        scores, recommended canonical mode, and active `Autonomous Goal (/goal)`
+        setting (`off` by default) to the user using a **single-choice
         question** (list the recommended mode first prefixed with
         `(Recommended)` and a brief italicized rationale, followed by
         alternative canonical modes and `Other (User-defined input)`) so the user
@@ -266,11 +317,15 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
 
 4.  **Generate Mode-Tailored Plan (`plan.md`):**
     *   Emit a structured `## Execution Mode` block near the top of `plan.md`
-        (right below the track title / tracker issue header):
+        (right below the track title / `# Plan:` / tracker issue header),
+        placing `- **Autonomous Goal (/goal):** \`off\` | \`on\`` directly
+        below `- **Selected Mode:**`:
         ```markdown
         ## Execution Mode
+
+        - **Selected Mode:** `sequential` | `swarm` | `epic-governor`
+        - **Autonomous Goal (/goal):** `off` | `on`
         - **Coupling Class:** `Disjoint` | `Interface-Coupled` | `Tightly Coupled`
-        - **Selected Mode:** `sequential` | `swarm` | `epic-governor` | `teamwork` | `teamwork [skip-interview]`
         - **Scores:** Ambiguity `_` | Parallelism `_` | Horizon `_` | Rigor `_` | Oversight `_`
         - **Rationale:** <1–2 sentences explaining why this mode fits>
         - **Shared Contract:** <Required when `Coupling Class` is `Interface-Coupled`: interface/schema/contract that must freeze first before parallel fan-out>
@@ -280,10 +335,11 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
         structure MUST strictly follow the methodology defined in the
         **Workflow** (e.g., ensuring TDD tasks like "Write Tests" precede
         "Implementation") and MUST **retain standard `- [ ]` task checkboxes
-        across ALL modes** (including `swarm`, `epic-governor`, and `teamwork`)
-        for every task, worker deliverable, milestone gate, phase checkpoint,
-        and close-out item so `conductor-status` and `conductor_reconcile.py`
-        (`open_plan_tasks`) detect completion accurately:
+        across ALL modes** (including `sequential`, `swarm`, and `epic-governor`,
+        with or without `Autonomous Goal (/goal)`) for every task, worker
+        deliverable, milestone gate, phase checkpoint, and close-out item so
+        `conductor-status` and `conductor_reconcile.py` (`open_plan_tasks`)
+        detect completion accurately:
         -   Parent Task: `- [ ] Task: ...`
         -   Sub-task: `- [ ] ...`
     *   Tailor the `plan.md` body to the confirmed `Selected Mode`:
@@ -302,18 +358,48 @@ Use this section **instead of §2.2** when `conductor/github.md` exists (and
         -   **`epic-governor`:** Structure as a phase-per-sub-issue wave map
             with `(PREFIX-YYY)` (Linear) or `(#N)` (GitHub) headings ordered by
             dependency waves, plus `- [ ] Task: ...` checkboxes for each
-            sub-issue slice, wave integration/review, and epic close-out.
-        -   **`teamwork` / `teamwork [skip-interview]`:** Include **Milestone
-            Breakdown & Objective Pass/Fail Gates**, **Explicit Non-Goals**, and
-            **Interview Directive** (`default` scoping interview vs
-            `[skip-interview]` only when acceptance criteria are locked), plus
-            `- [ ] Task: ...` checkboxes for each milestone, gate verification,
-            and track close-out.
+            sub-issue slice, wave integration/review, and epic close-out, and
+            confirm the parent epic track exists in
+            `conductor/tracks/*/metadata.json`.
 
 5.  **User Confirmation:**
     -   Present the drafted Implementation Plan to the user for review.
     -   Ask the user to choose how to proceed using a **single-choice question** with options: **Approve** (to proceed to track creation) or **Revise** (to suggest modifications).
     -   Await user feedback and revise the `plan.md` content until confirmed.
+
+#### Legacy Triage-Only Sub-Flow
+
+When invoked internally by `conductor-implement` on an existing track whose
+`plan.md` lacks `## Execution Mode` (do **not** run §2.1 steps 2–3, §2.2, §2.4,
+or §2.5 artifact creation):
+
+1.  **Load Track Context:** Ensure `conductor/workflow.md`, the existing
+    `plan.md`, and the track specification (`spec.md`, Linear issue, or GitHub
+    issue) are read.
+2.  **Run Execution Mode Triage (§2.3 Step 3):** Evaluate write-set coupling and
+    score the 5-axis rubric using `workflow.md` `## Execution Mode Selection`
+    (loading `references/execution-modes.md` **on-demand only** if needed), and
+    confirm the canonical `Selected Mode` (`sequential`, `swarm`, or
+    `epic-governor`, with `Autonomous Goal (/goal)` defaulting to `off` unless
+    the user explicitly opts in) via a **single-choice question**.
+3.  **Insert `## Execution Mode` into `plan.md`:** Insert the `## Execution Mode`
+    metadata block right below the `# Plan:` / tracker header (matching §2.3
+    Step 4, with `- **Autonomous Goal (/goal):** \`off\` | \`on\`` directly
+    below `- **Selected Mode:**`), preserving all existing phases and `- [ ]` /
+    `[~]` / `[x]` task checkboxes.
+4.  **Verify Mode Prerequisites:**
+    -   If **`swarm`** is selected and `plan.md` lacks a **Worker Roster** /
+        `Shared Contract & Worker Roster`, prompt the user to supply or confirm
+        the Worker Roster (and shared contract, verifier ratio, and landing
+        plan) and add it to `plan.md`.
+    -   If **`epic-governor`** is selected, verify that the parent epic track
+        exists in `conductor/tracks/*/metadata.json` (and prompt to create or
+        link it first if missing).
+5.  **Commit & Return Control:** Stage `plan.md` (and any newly created parent
+    epic track files under `conductor/` if needed), commit with message
+    `conductor(plan): Add Execution Mode to plan.md`, and **return control
+    directly to `conductor-implement`** without emitting a duplicate handoff
+    prompt.
 
 ### 2.4 Interactive Skill Recommendation
 
@@ -388,18 +474,28 @@ track-opened comment on the GitHub issue.
     -   Commit all changes with the message: `chore(conductor): initialize track '<track_id>'`.
 
 8.  **Completion & Next Steps:**
-    -   Inform the user that the track creation is complete and the registry (or tracker issue comment) has been updated.
-    -   Route the handoff based on the `Selected Mode` recorded in `plan.md`:
-        -   **`sequential`:**
-            -   Ask the user if they would like to start the implementation right now using a **Yes/No question**.
-            -   **Internal Handoff:** If the user agrees, you MUST use the `conductor-implement` skill to begin work. Present the transition as a natural progression without mentioning the skill name.
-        -   **`epic-governor`:**
-            -   **Parent Epic Track Verification:** Before outputting an `epic-governor` handoff in tracker-backed / epic flows, verify that the parent epic's `conductor/tracks/*/metadata.json` exists on disk (when creating the epic track itself in §2.5, confirm its `metadata.json` was created in steps 4 / §2.5-L / §2.5-G above; otherwise create the parent epic track first per `linear-issues` §6 / `github-issues` §6).
-            -   Recommend launching `epic-governor` against the parent epic id / issue, referencing `conductor/tracks/<track_id>/plan.md` and the parent epic issue (`PREFIX-XXX` or `#N`).
-        -   **`swarm` or `teamwork` (`teamwork [skip-interview]`):**
-            -   **Never silently invoke `/swarm` or `/teamwork`.**
-            -   Output an exact, ready-to-paste slash command (`/swarm ...`, `/teamwork ...`, or `/teamwork [skip-interview] ...` — or the host-appropriate fallback from `references/execution-modes.md` if the host lacks native slash commands) referencing `conductor/tracks/<track_id>/plan.md` and the linked tracker issue (`PREFIX-XXX` / `#N`) or `conductor/tracks/<track_id>/spec.md`.
-    -   **Close-Out Reminder (All Non-Sequential Modes — `swarm`, `epic-governor`, `teamwork`):**
+    -   **Sub-Flow Invocation (`conductor-implement` caller):** If `conductor-new-track` was invoked as an internal sub-flow from `conductor-implement` (via the Caller-Provided Issue/Epic Fast Path), after committing the track artifacts (step 7, or §2.5-L / §2.5-G step 5) and posting the track-opened comment on the issue, **return control directly to `conductor-implement`** with the new `<track_id>` and `plan.md` path without emitting a duplicate handoff prompt.
+    -   **Standalone Invocation:** Inform the user that track creation is complete and the registry (or tracker issue comment) has been updated. Check both `Selected Mode` (`sequential`, `swarm`, or `epic-governor`) and `Autonomous Goal (/goal)` (`off` | `on`) recorded in `plan.md`:
+        -   **Never silently invoke `/swarm` or `/goal`.** (Tracked work also never hands off to `/teamwork`, which is reserved strictly for greenfield projects without an epic or track.)
+        -   **If `Autonomous Goal (/goal): on`:**
+            -   If `Selected Mode` is `epic-governor`, first verify the parent epic's `conductor/tracks/*/metadata.json` exists on disk (creating the parent epic track first per `linear-issues` §6 / `github-issues` §6 if missing).
+            -   On Antigravity (or hosts with native `/goal`), output an exact, ready-to-paste top-level `/goal` command (always `/goal` first; never nest `/goal` inside another command) referencing `conductor/tracks/<track_id>/plan.md` and the linked tracker issue (`PREFIX-XXX` / `#N`) or `conductor/tracks/<track_id>/spec.md`:
+                -   For `sequential` or `epic-governor`: `/goal /conductor-implement <track_id>`
+                -   For `swarm`: `/goal /swarm ...`
+            -   On hosts without native `/goal` (see `references/execution-modes.md`), do **not** emit a `/goal` slash command; instruct the user to run the host's standard mode or fallback path (`conductor-implement` / `epic-governor` / `swarm` fallback with host background or scheduled check-ins).
+            -   Include `/goal` safety guardrails (unattended `/goal` **never** waives `Done policy`, unapproved production deploys, destructive operations, or `epic-governor` Section 5 `Decide` / `Stop now` decisions) and the mandatory **Return Step**:
+                `When execution completes, run /conductor-implement <track_id> to reconcile plan.md and close out via conductor-review.`
+        -   **Else (`Autonomous Goal (/goal): off`):**
+            -   **`sequential`:**
+                -   Ask the user if they would like to start the implementation right now using a **Yes/No question**.
+                -   **Internal Handoff:** If the user agrees, you MUST use the `conductor-implement` skill to begin work. Present the transition as a natural progression without mentioning the skill name.
+            -   **`epic-governor`:**
+                -   **Parent Epic Track Verification:** Verify that the parent epic's `conductor/tracks/*/metadata.json` exists on disk (when creating the epic track itself in §2.5, confirm its `metadata.json` was created in steps 4 / §2.5-L / §2.5-G above; otherwise create the parent epic track first per `linear-issues` §6 / `github-issues` §6).
+                -   Recommend running `conductor-implement` (or launching `epic-governor` directly against the parent epic id / issue), referencing `conductor/tracks/<track_id>/plan.md` and the parent epic issue (`PREFIX-XXX` or `#N`), and include the **Return Step** (`When execution completes, run /conductor-implement <track_id> to reconcile plan.md and close out via conductor-review.`) when handing off to `epic-governor`.
+            -   **`swarm`:**
+                -   Output an exact, ready-to-paste top-level `/swarm ...` slash command (or the host-appropriate fallback from `references/execution-modes.md` if the host lacks native `/swarm`) referencing `conductor/tracks/<track_id>/plan.md` and the linked tracker issue (`PREFIX-XXX` / `#N`) or `conductor/tracks/<track_id>/spec.md`, and include the mandatory **Return Step**:
+                    `When execution completes, run /conductor-implement <track_id> to reconcile plan.md and close out via conductor-review.`
+    -   **Close-Out Reminder (All Non-Sequential Modes & `/goal` Runs — `swarm`, `epic-governor`, or `Autonomous Goal (/goal): on`):**
         Explicitly instruct that once execution completes, the full **Finishing a Track** close-out sequence from `conductor/workflow.md` must still be run:
         1. Confirm all `- [ ]` task boxes in `conductor/tracks/<track_id>/plan.md` are ticked `[x]`.
         2. Run the project's review gate (`conductor-review`, `linear-review`, or `github-review`).
@@ -426,6 +522,9 @@ Replace §2.5 steps 4–6 when `conductor/linear.md` exists.
     track id, `plan.md` path, and that the issue description is the spec.
 5.  **Commit:** Stage `conductor/` (and copied CLI scripts only if this session
     created them). Message: `chore(conductor): initialize track '<track_id>'`.
+6.  **Next steps:** Continue to §2.5 step 8 (return control directly to
+    `conductor-implement` when invoked as a sub-flow, or run standalone handoff
+    routing).
 
 ### 2.5-G GitHub-first track artifacts
 
@@ -447,3 +546,6 @@ not).
     track id, `plan.md` path, and that the issue body is the spec.
 5.  **Commit:** Stage `conductor/`. Message:
     `chore(conductor): initialize track '<track_id>'`.
+6.  **Next steps:** Continue to §2.5 step 8 (return control directly to
+    `conductor-implement` when invoked as a sub-flow, or run standalone handoff
+    routing).

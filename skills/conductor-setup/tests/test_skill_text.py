@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 SKILLS = Path(__file__).resolve().parents[2]
 EXPLICIT = "When `Done policy` in `conductor/"
 ON_MERGE = "When `Done policy` is `on-merge`"
@@ -130,7 +132,7 @@ def test_readme_documents_tech_stack_log_and_migration():
 
 
 def test_execution_modes_reference_exists_and_is_on_demand_only():
-    """CON-29: execution-modes.md exists and stays out of default loads."""
+    """CON-35: execution-modes.md stays on-demand and aligns tracked modes."""
     ref = (
         SKILLS
         / "conductor-new-track"
@@ -145,19 +147,34 @@ def test_execution_modes_reference_exists_and_is_on_demand_only():
         "sequential",
         "swarm",
         "epic-governor",
-        "teamwork",
-        "teamwork [skip-interview]",
+        "Autonomous Goal (/goal)",
         "Orchestrator",
         "/swarm",
-        "/teamwork",
+        "/goal",
+        "greenfield",
+        "Return Step",
+        "When execution completes, run /conductor-implement <track_id> to "
+        "reconcile plan.md and close out via conductor-review.",
+        "Not native — use host background/scheduled check-ins or standard "
+        "mode execution",
+        "epic-governor ↔ Conductor Bridge Contract",
         "Claude Code",
         "Cursor",
         "Gemini CLI",
         "Pre-Flight Triage",
         "- [ ]",
         "### Finishing a Track",
+        "Epic track:",
+        "Review gate verified SHA:",
+        "Final test suite:",
+        "git diff --name-only <gate_sha> HEAD -- . ':!conductor'",
+        "Epic status: done",
+        "3.4 epic-governor with Autonomous Goal (/goal): on",
     ):
-        assert term in ref_text
+        assert term in ref_text, term
+
+    triage_and_examples = ref_text.split("## 2. Pre-Flight Triage", 1)[1]
+    assert "teamwork" not in triage_and_examples
 
     for skill in (
         "conductor-implement",
@@ -175,57 +192,122 @@ def test_execution_modes_reference_exists_and_is_on_demand_only():
 
 
 def test_new_track_skill_covers_execution_modes_and_checkboxes():
-    """CON-27: conductor-new-track covers modes, checkboxes, no auto-run."""
+    """CON-36: conductor-new-track covers sub-flows, modes, /goal, checks."""
     text = _read("conductor-new-track", "SKILL.md")
     assert "## Execution Mode Selection" in text
     assert "## Execution Mode" in text
-    for mode in (
-        "sequential",
-        "swarm",
-        "epic-governor",
-        "teamwork",
-        "[skip-interview]",
-    ):
-        assert mode in text
+    assert "Caller-Provided Issue/Epic Fast Path" in text
+    assert "Legacy Triage-Only Sub-Flow" in text
+    assert "conductor(plan): Add Execution Mode to plan.md" in text
+    assert "return control directly to `conductor-implement`" in text
+    for mode in ("sequential", "swarm", "epic-governor"):
+        assert mode in text, mode
+    assert "Autonomous Goal (/goal)" in text
+    assert "`off` | `on`" in text
+    assert "/goal /conductor-implement <track_id>" in text
+    assert "/goal /swarm" in text
+    assert (
+        "When execution completes, run /conductor-implement <track_id> to "
+        "reconcile plan.md and close out via conductor-review."
+        in text
+    )
+    assert "greenfield" in text.lower() and "/teamwork" in text
+    assert "teamwork [skip-interview]" not in text
     assert "retain standard `- [ ]` task checkboxes" in text
     assert "single-choice" in text
     assert "conductor/tracks/*/metadata.json" in text
-    assert "Never silently invoke `/swarm` or `/teamwork`." in text
+    assert "Never silently invoke `/swarm` or `/goal`." in text
     assert "Finishing a Track" in text
 
 
 def test_implement_skill_checks_execution_mode_and_confirms_override():
-    """CON-28: conductor-implement checks mode and pauses before editing."""
+    """CON-38: conductor-implement unifies intake, dispatch, and close-out."""
     text = _read("conductor-implement", "SKILL.md")
-    assert "## Execution Mode" in text
-    assert "Selected Mode" in text
-    assert "`Orchestrator`" in text
-    assert "`/swarm`" in text
-    assert "`/teamwork`" in text
-    assert "single-choice confirmation question" in text
-    assert "Pause before editing any code" in text
-    assert "Override:" in text
-    assert "Unrecognized `Selected Mode`" in text
-    assert "silently invoke `/swarm` or `/teamwork`" in text
-    assert "### Finishing a Track" in text
+    for expected in (
+        "PREFIX-XXX",
+        "#N",
+        "Epic status: closing",
+        RECONCILE,
+        "Govern the whole parent epic",
+        "Implement only this sub-issue",
+        "Caller-Provided Issue/Epic Fast Path",
+        "Legacy Triage-Only Sub-Flow",
+        "git log --diff-filter=A -n 1 --format=%H -- "
+        "conductor/tracks/<dir_name>/plan.md",
+        ".epic/*.md",
+        "Enter Close-Out & Reconcile Mode",
+        "## Execution Mode",
+        "Selected Mode",
+        "`Orchestrator`",
+        "`/swarm`",
+        "`epic-governor`",
+        "`/teamwork`",
+        "never hands off to `/teamwork`",
+        "Re-routed legacy teamwork mode",
+        "Unrecognized `Selected Mode`",
+        "Autonomous Goal (/goal)",
+        "/goal /conductor-implement <track_id>",
+        "/goal /swarm",
+        "<!-- GOAL_COMPLETE -->",
+        "<!-- GOAL_CANCELLED -->",
+        "create the epic/<slug> integration branch and worker branches",
+        "Override: Overrode epic-governor to sequential in "
+        "conductor-implement",
+        "When execution completes, run /conductor-implement <track_id> to "
+        "reconcile plan.md and close out via conductor-review.",
+        "single-choice confirmation",
+        "Pause before editing any code",
+        "Override:",
+        "Never silently invoke `/swarm` or `/goal`",
+        "conductor-review",
+        "### Finishing a Track",
+        "non-close-out parked `[ ]` tasks",
+        "Epic status: done",
+        "tech-stack.md",
+    ):
+        assert expected in text, expected
+
+    assert "preserving `[skip-interview]`" not in text
+    assert "execution-modes.md" not in text
+    assert "tech-stack-log.md" not in text
+
+    close_out_pos = text.index("Enter Close-Out & Reconcile Mode")
+    mode_pos = text.index("Check `## Execution Mode`")
+    in_progress_pos = text.index("Update Status to 'In Progress'")
+    assert close_out_pos < mode_pos < in_progress_pos
 
 
 def test_readme_documents_execution_mode_selection():
-    """CON-30: README documents execution-mode selection and pairings."""
+    """CON-39: README documents unified controller, modes, and /goal."""
     readme = (SKILLS.parent / "README.md").read_text(encoding="utf-8")
     for expected in (
         "Execution Mode Selection",
         "## Execution Mode",
+        "/conductor-implement",
         "Orchestrator",
         "`sequential`",
         "`/swarm`",
         "`epic-governor`",
-        "`/teamwork`",
-        "`[skip-interview]`",
+        "`/goal`",
+        "Autonomous Goal (/goal)",
+        "greenfield",
+        "Review gate verified SHA",
         "skills/conductor-new-track/references/execution-modes.md",
         "Finishing a Track",
     ):
-        assert expected in readme
+        assert expected in readme, expected
+    assert "teamwork [skip-interview]" not in readme
+
+
+def test_no_tracked_teamwork_handoff_across_skills() -> None:
+    """CON-39: tracked skills never hand off to teamwork [skip-interview]."""
+    for skill in ("conductor-new-track", "conductor-review"):
+        text = _read(skill, "SKILL.md")
+        assert "teamwork [skip-interview]" not in text, skill
+
+    implement_text = _read("conductor-implement", "SKILL.md")
+    assert "Re-routed legacy teamwork mode" in implement_text
+    assert "preserving `[skip-interview]`" not in implement_text
 
 
 def _split_frontmatter(text: str) -> tuple[str, str]:
@@ -357,3 +439,58 @@ def test_readme_documents_goldfish_spec_review() -> None:
         "best-effort",
     ):
         assert expected in section, expected
+
+
+def test_antigravity_rule_covers_unified_controller_and_no_teamwork_handoff():
+    """CON-35: Antigravity rule covers unified modals, /goal, no /teamwork."""
+    rule_path = SKILLS.parent / "rules" / "conductor_antigravity.md"
+    assert rule_path.is_file(), f"missing rule: {rule_path}"
+    text = rule_path.read_text(encoding="utf-8")
+    for expected in (
+        "ask_question",
+        "/swarm",
+        "/goal",
+        "never hands off to `/teamwork`",
+        "Return Step",
+        "epic-governor",
+        "sequential",
+    ):
+        assert expected in text, expected
+
+
+def test_review_skill_supports_epic_governor_gate_sha_dedupe() -> None:
+    """CON-37: conductor-review fast-paths verified epic gates safely."""
+    text = _read("conductor-review", "SKILL.md")
+    for expected in (
+        ".epic/*.md",
+        "Epic track:",
+        "Review gate verified SHA",
+        "Final test suite:",
+        ":!conductor",
+        "Fast-path: verified epic-governor gate",
+        "<gate_sha>..HEAD",
+        ":!.epic",
+        "Epic status: done",
+        "git merge-base --is-ancestor <gate_sha> HEAD",
+        "parked `[ ]` tasks",
+    ):
+        assert expected in text, expected
+    assert "execution-modes.md" not in text
+    assert "tech-stack-log.md" not in text
+    assert "teamwork [skip-interview]" not in text
+
+
+def test_stay_on_current_branch_allows_confirmed_epic_governor() -> None:
+    """CON-38: stay-on-current-branch allows confirmed epic-governor modal."""
+    path = SKILLS / "stay-on-current-branch" / "SKILL.md"
+    if not path.is_file():
+        pytest.skip("fork-only stay-on-current-branch skill not present")
+    text = path.read_text(encoding="utf-8")
+    for expected in (
+        "conductor-implement",
+        "epic-governor",
+        "Option 1",
+        "create the epic/<slug> integration branch and worker branches",
+        "same-turn user request",
+    ):
+        assert expected in text, expected
