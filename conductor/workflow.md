@@ -14,10 +14,22 @@
 
 ## Spec Review (goldfish pass)
 
-During `conductor-new-track`, after drafting the spec (here: the Linear issue
-description) and before asking for Approve/Revise, run the **goldfish-review**
-skill. Required for MVP/Feature tracks, offered for others. The user may say
-"skip goldfish".
+Before creating any Linear or GitHub epic (parent issue) or issue (top-level or
+sub-issue; features, bugs, chores, refactors, specs/spikes — standalone or via
+`conductor-new-track`), run the **goldfish-review** skill on the draft (or a
+combined batch when creating an epic with sub-issues), triage findings, and get
+user Approve/Revise before creating the issue.
+
+- **Excludes** handoff sub-issues (`linear-handoff` / `github-handoff`).
+- **Conductor tracks use the defined spec:** linking an existing Linear or
+  GitHub issue in `conductor-new-track` reuses that defined spec without
+  re-running `goldfish-review` unless the issue is too thin to implement and
+  the user agrees to expand acceptance criteria (in which case run
+  `goldfish-review` on the full updated issue draft).
+- **File-based mode (`spec.md`):** required for MVP / Feature tracks and
+  offered for Bug / Chore / Refactor tracks.
+- **Opt-out:** the user may say `"skip goldfish"` in the current turn (note
+  once that it was skipped; never persisted across turns).
 
 ## Task Workflow
 
