@@ -276,21 +276,36 @@ def test_implement_skill_checks_execution_mode_and_confirms_override():
 
 
 def test_readme_documents_execution_mode_selection():
-    """CON-30: README documents execution-mode selection and pairings."""
+    """CON-39: README documents unified controller, modes, and /goal."""
     readme = (SKILLS.parent / "README.md").read_text(encoding="utf-8")
     for expected in (
         "Execution Mode Selection",
         "## Execution Mode",
+        "/conductor-implement",
         "Orchestrator",
         "`sequential`",
         "`/swarm`",
         "`epic-governor`",
-        "`/teamwork`",
-        "`[skip-interview]`",
+        "`/goal`",
+        "Autonomous Goal (/goal)",
+        "greenfield",
+        "Review gate verified SHA",
         "skills/conductor-new-track/references/execution-modes.md",
         "Finishing a Track",
     ):
-        assert expected in readme
+        assert expected in readme, expected
+    assert "teamwork [skip-interview]" not in readme
+
+
+def test_no_tracked_teamwork_handoff_across_skills() -> None:
+    """CON-39: tracked skills never hand off to teamwork [skip-interview]."""
+    for skill in ("conductor-new-track", "conductor-review"):
+        text = _read(skill, "SKILL.md")
+        assert "teamwork [skip-interview]" not in text, skill
+
+    implement_text = _read("conductor-implement", "SKILL.md")
+    assert "Re-routed legacy teamwork mode" in implement_text
+    assert "preserving `[skip-interview]`" not in implement_text
 
 
 def _split_frontmatter(text: str) -> tuple[str, str]:

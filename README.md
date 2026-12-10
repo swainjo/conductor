@@ -158,10 +158,18 @@ To safely remove Conductor from your environment:
     `HANDOFF.md` (`conductor-handoff`); Linear-linked tracks use a Handoff
     sub-issue (`linear-handoff`); GitHub-linked tracks use a Handoff child
     issue (`github-handoff`).
+-   **Unified Lifecycle Controller**: Run `/conductor-implement` (plugin-namespaced
+    hosts also accept `/conductor:conductor-implement`) directly on any
+    Linear/GitHub epic, issue, or Conductor track — auto-creating missing
+    tracks on demand via `conductor-new-track` and resuming post-execution
+    close-out (including `conductor-review`'s `Review gate verified SHA` fast
+    path) through **Finishing a Track**.
 -   **Execution Mode Selection**: Triage write-set coupling and scope during
-    `conductor-new-track` so each track routes cleanly to Orchestrator
-    (`sequential`), `/swarm`, `epic-governor`, or `/teamwork` without losing
-    `- [ ]` task tracking or close-out gates.
+    `conductor-new-track` so each track routes cleanly across Orchestrator
+    (`sequential`), `epic-governor`, and `/swarm`, with the orthogonal
+    `Autonomous Goal (/goal)` modifier (`off` | `on`) for unattended persistence
+    (`/teamwork` stays strictly greenfield-only when no epic or track exists yet),
+    without losing `- [ ]` task tracking or close-out gates.
 
 --------------------------------------------------------------------------------
 
@@ -287,8 +295,9 @@ unit of work. Conductor helps you generate two critical artifacts:
 
 #### Execution Mode Selection
 
-During `/conductor:conductor-new-track`, Conductor reads `## Execution Mode Selection`
-from `conductor/workflow.md`, classifies write-set coupling (`Disjoint`,
+During `/conductor:conductor-new-track` (or on-demand legacy triage invoked by
+`/conductor-implement`), Conductor reads `## Execution Mode Selection` from
+`conductor/workflow.md`, classifies write-set coupling (`Disjoint`,
 `Interface-Coupled`, or `Tightly Coupled`), scores the 5-axis decision rubric
 (`Requirement Ambiguity`, `Parallelizability`, `Scope & Horizon`,
 `Verification Rigor`, `Desired Oversight`), confirms the selection with you, and
@@ -297,25 +306,47 @@ preserve standard `- [ ]` task checkboxes so `conductor-status` and
 `conductor_reconcile.py` track progress accurately.
 
 -   **Orchestrator (`sequential`, default):** Single-thread TDD execution via
-    `/conductor:conductor-implement` when work is `Tightly Coupled` or fits
-    cleanly in one thread/PR.
+    `/conductor-implement` (plugin-namespaced hosts also accept
+    `/conductor:conductor-implement`) when work is `Tightly Coupled`, fits
+    cleanly in one thread/PR, or high `Requirement Ambiguity` needs spec
+    clarification and locking via `goldfish-review` before parallel fan-out.
+-   **`epic-governor` (`epic-governor`):** For parent epics spanning multiple
+    sub-issues and wave dependencies requiring formal milestone and seam audit
+    gates. `plan.md` maps dependency waves with `(PREFIX-YYY)` / `(#N)`
+    headings, and Conductor verifies the parent epic track exists in
+    `conductor/tracks/*/metadata.json` before execution. After single-choice
+    confirmation (explicitly authorizing the `epic/<slug>` integration branch
+    and worker branches per `stay-on-current-branch`), `conductor-implement`
+    runs `epic-governor` in-session and synchronizes via `.epic/<slug>.md`
+    (`Epic track:`, `Review gate verified SHA`, `Final test suite:`, and
+    `Epic status:`).
 -   **`/swarm` (`swarm`):** For clear, locked requirements with `>= 3` mostly
     disjoint slices (or author + independent verifier separation, ~1 verifier per
     2–4 authors) and live board/worker control. `plan.md` defines a **Shared
     Contract**, **Worker Roster**, **Verifier Ratio**, **Channel Plan** (when
     `> 8` workers or `>= 2` areas), and **Integration / Landing Plan**. Conductor
-    never silently invokes `/swarm`; it outputs a ready-to-paste `/swarm` handoff
-    command referencing `plan.md` and the linked issue (or `spec.md`).
--   **`epic-governor` (`epic-governor`):** For parent epics spanning multiple
-    sub-issues and wave dependencies. `plan.md` maps dependency waves with
-    `(PREFIX-YYY)` / `(#N)` headings, and Conductor verifies the parent epic
-    track exists in `conductor/tracks/*/metadata.json` before handing off.
--   **`/teamwork` (`teamwork` / `teamwork [skip-interview]`):** For
-    multi-milestone / long-horizon work, high-ambiguity scoping interviews, or
-    formal multi-role audit gates. Pass `[skip-interview]` **only** when Stages
-    1–2 already locked an unambiguous spec with explicit acceptance criteria.
-    Conductor never silently invokes `/teamwork`; it outputs the ready-to-paste
-    command referencing `plan.md` and the linked issue (or `spec.md`).
+    never silently invokes `/swarm`; it outputs a ready-to-paste top-level
+    `/swarm` handoff command referencing `plan.md` and the linked issue (or
+    `spec.md`) plus the mandatory **Return Step** (`When execution completes,
+    run /conductor-implement <track_id> to reconcile plan.md and close out via
+    conductor-review.`).
+-   **Orthogonal Persistence Modifier — `Autonomous Goal (/goal)` (`off` | `on`):**
+    Defaults to `off` and composes orthogonally with `sequential`,
+    `epic-governor`, or `/swarm` when unattended or overnight persistence toward
+    a verified Done Gate is requested. Conductor never silently invokes `/goal`;
+    on hosts with native `/goal`, it emits a top-level `/goal` command
+    (`/goal /conductor-implement <track_id>` for `sequential` or
+    `epic-governor`; `/goal /swarm ...` for `swarm`) and enforces an active-turn
+    guard (`<!-- GOAL_COMPLETE -->` / `<!-- GOAL_CANCELLED -->`). Unattended
+    `/goal` **never** auto-waives `Done policy`, unapproved production deploys,
+    destructive operations, or `epic-governor` Section 5 product decisions.
+-   **Greenfield-Only `/teamwork` Boundary:** `/teamwork` is reserved strictly
+    for greenfield projects with no epic or Conductor track yet. Once a tracker
+    issue, epic, or Conductor track exists, `conductor-new-track` and
+    `conductor-implement` **never hand off to `/teamwork`**; any legacy
+    `plan.md` specifying `teamwork` pauses before editing code for a
+    single-choice confirmation to re-route to `epic-governor`, `swarm`, or
+    `sequential`.
 
 Host capability mappings (Antigravity, Claude Code, Cursor, Gemini CLI),
 graceful fallbacks for hosts without multi-agent slash commands, a pre-flight
@@ -324,34 +355,65 @@ triage template, and concrete `plan.md` examples live in
 on-demand during `conductor-new-track` planning, never in default context
 loads).
 
-In `/conductor:conductor-implement`, `sequential` plans (including `Orchestrator`
-or older tracks without `## Execution Mode`) start TDD directly; plans marked
-`swarm`, `epic-governor`, `teamwork`, or an unrecognized mode pause before
-editing code for a single-choice confirmation to proceed with the multi-agent
-handoff or record an `Override` to `sequential` in `plan.md`. Across every
-mode, tracks finish with **Finishing a Track** (`### Finishing a Track` in
-`conductor/workflow.md`): all `[x]` checkboxes ticked, quality gates and
-changelog check passing, review gate (`conductor-review`, `linear-review`, or
-`github-review`) run, issue status updated per `Done policy`, and the track
-archived to `conductor/archive/<track_id>/`.
+In `/conductor-implement`, `sequential` plans (including `Orchestrator`) start
+TDD directly; existing tracks missing `## Execution Mode` pause before editing
+code to keep `sequential` or triage via `conductor-new-track`'s Legacy
+Triage-Only Sub-Flow; `epic-governor`, `swarm`, legacy `teamwork`, or an
+unrecognized mode pause before editing code for a single-choice confirmation to
+proceed, re-route, or record an `Override` to `sequential` in `plan.md`. When
+returning from `epic-governor`, `/swarm`, or completed implementation,
+`/conductor-implement` detects post-execution state before setting `In Progress`,
+enters **Close-Out & Reconcile Mode**, and hands off to `conductor-review`
+(which uses `.epic/*.md` `Review gate verified SHA` to fast-path or
+delta-review verified epic gates). Across every mode, tracks finish with
+**Finishing a Track** (`### Finishing a Track` in `conductor/workflow.md`): all
+non-parked `[x]` checkboxes ticked, quality gates and changelog check passing,
+review gate (`conductor-review`, `linear-review`, or `github-review`) run, issue
+status updated per `Done policy`, and the track archived to
+`conductor/archive/<track_id>/` when permitted and zero non-close-out parked `[ ]`
+tasks remain.
 
 ### 3. Implement the Track
 
-Once you approve the plan, run `/conductor:conductor-implement`. Your coding
-agent then works through the `plan.md` file, checking off tasks as it completes
-them. When closing a track directly without running a review (or at the end of
-`/conductor:conductor-review`), Conductor archives the finished track directory
-to `conductor/archive/<track_id>/` as an engine step — following `Done policy`
-in tracker-backed projects.
+Run `/conductor-implement` (plugin-namespaced hosts also accept
+`/conductor:conductor-implement`) as the unified lifecycle controller for any
+Linear issue or epic (`PREFIX-XXX`), GitHub issue or tracking issue (`#N`),
+existing `<track_id>`, or blank discovery prompt:
+
+-   **Unified Target Intake & Auto Track Creation:** Resolves existing tracks or
+    ranks open tracker issues and closing `.epic/*.md` ledgers, verifies parent
+    epic tracks before sub-issue work, and auto-creates missing tracks on demand
+    via `conductor-new-track`'s Caller-Provided Issue/Epic Fast Path.
+-   **Post-Execution Close-Out Resume:** Before setting `In Progress`, checks
+    `.epic/*.md` (`Epic status: closing` / `done`), completed `plan.md` tasks,
+    and post-contract non-`conductor/` commits so returning `epic-governor` and
+    `/swarm` runs jump straight into **Close-Out & Reconcile Mode**.
+-   **Mode Dispatch & `/goal` Guard:** Executes `sequential` (`Orchestrator`)
+    TDD directly, dispatches confirmed `epic-governor` runs in-session, outputs
+    confirmed `/swarm` handoffs with the mandatory **Return Step**, honors
+    `Autonomous Goal (/goal)` active-turn loop guards, and refuses/re-routes
+    legacy `teamwork` tracks (since `/teamwork` is greenfield-only).
+-   **Canonical Review & Archival Close-Out:** Reconciles `plan.md`, syncs
+    project docs, and defaults to `conductor-review` — which supports
+    `Review gate verified SHA` fast-path / delta-only dedupe for verified
+    `epic-governor` gates — or archives directly to
+    `conductor/archive/<track_id>/` when review is deferred, `Done policy`
+    permits closing, and zero non-close-out parked `[ ]` tasks remain.
 
 **Updated Artifacts:**
 
+-   `conductor/tracks/<track_id>/` (Auto-created via `conductor-new-track` when missing)
 -   `conductor/tracks.md` (Status updates when file-based)
--   `conductor/tracks/<track_id>/plan.md` (Status updates)
+-   `conductor/tracks/<track_id>/plan.md` (Status updates and reconciled SHAs)
 -   `conductor/archive/<track_id>/` (Archived on close-out when permitted)
 -   Project context files (Synchronized on completion)
 
 ```bash
+/conductor-implement
+# Or target an issue, epic, or track directly:
+/conductor-implement PREFIX-123
+/conductor-implement #45
+# Plugin-namespaced hosts also accept:
 /conductor:conductor-implement
 ```
 
@@ -394,12 +456,12 @@ following commands:
 Command                          | Description                                                                             | Generated Artifacts
 :------------------------------- | :-------------------------------------------------------------------------------------- | :------------------
 `/conductor:conductor-setup`     | Scaffolds the project and sets up the Conductor environment. Run this once per project. | `conductor/product.md`<br>`conductor/product-guidelines.md`<br>`conductor/tech-stack.md`<br>`conductor/tech-stack-log.md`<br>`conductor/workflow.md`<br>`conductor/tracks.md`<br>optional `conductor/linear.md` + CLI scripts **or** `conductor/github.md`
-`/conductor:conductor-new-track` | Starts a new feature or bug track. File-based: `spec.md` + `plan.md`. Tracker-first: issue as spec + pointer track. | File-based: `spec.md`, `plan.md`, `tracks.md`. Linear-first / GitHub-first: issue, pointer `metadata.json`, `plan.md`
-`/conductor:conductor-implement` | Executes the tasks defined in the current track's plan.                                 | `plan.md` (and `tracks.md` when file-based; issue status when tracker-first); archives to `conductor/archive/<track_id>/` on direct close-out per `Done policy`
+`/conductor:conductor-new-track` | Starts a new feature or bug track (or runs fast-path / legacy triage sub-flows for `conductor-implement`), selects tracked Execution Mode (`sequential`, `epic-governor`, `swarm`; optional `/goal`), and generates spec/plan. | File-based: `spec.md`, `plan.md`, `tracks.md`. Linear-first / GitHub-first: issue, pointer `metadata.json`, `plan.md`
+`/conductor-implement`<br>(or `/conductor:conductor-implement`) | Unified lifecycle controller for epics, issues, and tracks: auto-creates missing tracks via `conductor-new-track`, dispatches `sequential` / `epic-governor` / `/swarm` (with optional `/goal`), and resumes post-execution close-out. | Auto-created track artifacts (when missing), `plan.md` (and `tracks.md` when file-based; issue status when tracker-first); archives to `conductor/archive/<track_id>/` on direct close-out per `Done policy`
 `/conductor:conductor-status`    | Displays the current progress of tracks.                                                | Reads `tracks.md` and/or `tracks/*/metadata.json` + issue status; flags unarchived finished tracks and tracker drift
 `/conductor:conductor-handoff`   | Parks/resumes file-based handoffs (`HANDOFF.md`). Defers to `linear-handoff` or `github-handoff` when tracker-linked. | `conductor/tracks/<id>/HANDOFF.md`
 `/conductor:conductor-revert`    | Reverts a track, phase, or task by analyzing git history.                               | Reverts git history (optional issue comment; no auto-close)
-`/conductor:conductor-review`    | Reviews completed work against guidelines and the plan (or issue AC).                   | Reads `plan.md`, styleguides; tracker-first also runs label review; archives to `conductor/archive/<track_id>/` per `Done policy`
+`/conductor:conductor-review`    | Reviews completed work against guidelines and the plan (or issue AC), supporting verified `epic-governor` gate-SHA fast-path dedupe via `.epic/*.md`. | Reads `plan.md`, `.epic/*.md` (`Review gate verified SHA`), styleguides; tracker-first also runs label review; archives to `conductor/archive/<track_id>/` per `Done policy` and parked-task guard
 
 --------------------------------------------------------------------------------
 
