@@ -66,7 +66,7 @@ When `epic-governor` orchestrates a Conductor-tracked parent epic, both sides ho
 
 1. **Parent Epic Track Prerequisite:** A parent epic track must exist in `conductor/tracks/*/metadata.json` linking the parent epic (`"linear": "PREFIX-XXX"` or `"github": "owner/repo#N"`).
 2. **Ledger Metadata (`.epic/<slug>.md`):** The governor ledger records at its header:
-   - `Epic track:` `<track_id>`
+   - `Epic track:` `conductor/tracks/<dir_name>/plan.md` (or `none`)
    - `Review gate verified SHA:` `<gate_sha>` (the exact integration or rebased HEAD SHA verified by the `epic-governor` review gate)
    - `Final test suite:` `<command>` — `<result>`
    - `Epic status:` (`building` | `review gate` | `closing` | `done`)
