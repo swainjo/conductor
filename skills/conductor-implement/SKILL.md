@@ -169,11 +169,12 @@ Inspect `plan.md` for an `## Execution Mode` section before writing code or flip
 
 4.  **Unrecognized `Selected Mode` (or missing/invalid value inside `## Execution Mode`):**
     -   **Pause before editing any code** and present a **single-choice confirmation** question rather than silently defaulting to `sequential`:
-        -   **Override to `sequential` execution:** Record `Selected Mode: sequential` and `Override: Overrode unrecognized mode '<value>' to sequential in conductor-implement` under `## Execution Mode` in `plan.md`, commit the plan update, and proceed to §3.4 → §3.5.
+        -   **Override to `sequential` execution:** Record `Selected Mode: sequential` and `Override: Overrode unrecognized mode '<value>' to sequential in conductor-implement` under `## Execution Mode` in `plan.md`, stage and commit the `plan.md` update, and continue to Step 5 below.
         -   **Specify or correct the mode and pause:** Clarify the intended canonical mode (`sequential`, `swarm`, or `epic-governor`) in `plan.md` and halt or dispatch accordingly.
         -   **Other (User-defined input).**
 
 5.  **`Autonomous Goal (/goal): on` Check (Active-Turn Loop Guard):**
+    -   If `Autonomous Goal (/goal)` is `off`, skip directly to Step 6.
     -   Check whether `/goal` is **already active in the current turn** by inspecting the host's active runtime `/goal` directive (never from literal text in `SKILL.md` or `plan.md`).
     -   **If `/goal` is NOT active in the current turn:**
         -   **Pause before editing any code** and do **not** flip status to `In Progress`.
@@ -184,7 +185,7 @@ Inspect `plan.md` for an `## Execution Mode` section before writing code or flip
                 Include explicit safety guardrails (unattended `/goal` **never** auto-waives `Done policy`, unapproved production deploys, destructive operations, or `epic-governor` Section 5 product decisions) and the mandatory **Return Step**:
                 `When execution completes, run /conductor-implement <track_id> to reconcile plan.md and close out via conductor-review.`
                 Then **stop** (do not flip `In Progress`). **Never silently invoke `/swarm` or `/goal`.**
-            -   **Override `Autonomous Goal (/goal)` to `off` for this session:** Update `plan.md` (`Autonomous Goal (/goal): off` + `Override:` note) and continue to Step 6 below.
+            -   **Override `Autonomous Goal (/goal)` to `off` for this session:** Update `plan.md` (`Autonomous Goal (/goal): off` + `Override:` note), stage and commit the `plan.md` update, and continue to Step 6 below.
             -   **Other (User-defined input).**
         -   On hosts without native `/goal`, omit the `/goal` slash command and run standard mode execution (or host background/scheduled check-ins) with all safety guardrails intact.
     -   **If `/goal` IS active in the current turn and `Selected Mode` is `swarm`** (without `/swarm` active in the turn):
@@ -233,6 +234,7 @@ Runs after §3.5 finishes, when `epic-governor` returns, or when entering **Clos
 1.  **Verify Against Commits & Tests:** Cross-check `plan.md` tasks against git commits, test outputs, and (if present) `.epic/<slug>.md`.
 2.  **Update Checkboxes Accurately:**
     -   Update every verified completed `- [ ]` or `- [~]` implementation task to `- [x] <7-char-sha>`.
+    -   Whenever checkboxes in `plan.md` were updated, stage and commit `plan.md` (e.g., `conductor(plan): Reconcile completed tasks in plan.md`) before proceeding to §4/§5 so `conductor-review` §3.2 does not flag an uncommitted `plan.md` as `Review Fixes`.
     -   If `conductor/tracks.md` is in use and all tasks are complete, update the track status to `[x]` and commit: `chore(conductor): Mark track '<track_description>' as complete`.
     -   Surface any parked or incomplete items explicitly without falsely checking them off (leave parked sub-issues or unfinished tasks as `- [ ]`).
 3.  **Single Tracker Close-Out (Prevent Duplicate Comments):**
