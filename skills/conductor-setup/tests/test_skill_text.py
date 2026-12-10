@@ -130,7 +130,7 @@ def test_readme_documents_tech_stack_log_and_migration():
 
 
 def test_execution_modes_reference_exists_and_is_on_demand_only():
-    """CON-29: execution-modes.md exists and stays out of default loads."""
+    """CON-35: execution-modes.md stays on-demand and aligns tracked modes."""
     ref = (
         SKILLS
         / "conductor-new-track"
@@ -145,19 +145,34 @@ def test_execution_modes_reference_exists_and_is_on_demand_only():
         "sequential",
         "swarm",
         "epic-governor",
-        "teamwork",
-        "teamwork [skip-interview]",
+        "Autonomous Goal (/goal)",
         "Orchestrator",
         "/swarm",
-        "/teamwork",
+        "/goal",
+        "greenfield",
+        "Return Step",
+        "When execution completes, run /conductor-implement <track_id> to "
+        "reconcile plan.md and close out via conductor-review.",
+        "Not native — use host background/scheduled check-ins or standard "
+        "mode execution",
+        "epic-governor ↔ Conductor Bridge Contract",
         "Claude Code",
         "Cursor",
         "Gemini CLI",
         "Pre-Flight Triage",
         "- [ ]",
         "### Finishing a Track",
+        "Epic track:",
+        "Review gate verified SHA:",
+        "Final test suite:",
+        "git diff --name-only <gate_sha> HEAD -- . ':!conductor'",
+        "Epic status: done",
+        "3.4 epic-governor with Autonomous Goal (/goal): on",
     ):
-        assert term in ref_text
+        assert term in ref_text, term
+
+    triage_and_examples = ref_text.split("## 2. Pre-Flight Triage", 1)[1]
+    assert "teamwork" not in triage_and_examples
 
     for skill in (
         "conductor-implement",
@@ -357,3 +372,20 @@ def test_readme_documents_goldfish_spec_review() -> None:
         "best-effort",
     ):
         assert expected in section, expected
+
+
+def test_antigravity_rule_covers_unified_controller_and_no_teamwork_handoff():
+    """CON-35: Antigravity rule covers unified modals, /goal, no /teamwork."""
+    rule_path = SKILLS.parent / "rules" / "conductor_antigravity.md"
+    assert rule_path.is_file(), f"missing rule: {rule_path}"
+    text = rule_path.read_text(encoding="utf-8")
+    for expected in (
+        "ask_question",
+        "/swarm",
+        "/goal",
+        "never hands off to `/teamwork`",
+        "Return Step",
+        "epic-governor",
+        "sequential",
+    ):
+        assert expected in text, expected

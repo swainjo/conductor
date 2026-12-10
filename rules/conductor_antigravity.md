@@ -18,5 +18,11 @@ These operational standards govern the user interface and conversational experie
 
 ## 2. Execution-Mode Confirmation & Overrides
 
--   **Mode Modals:** Render execution-mode selection confirmations (`conductor-new-track`) and non-sequential or unrecognized mode-override prompts (`conductor-implement`) as single-choice `ask_question` modals whenever `ask_question` is available (falling back to formatted text choices otherwise).
--   **No Silent Slash-Command Dispatch:** In Antigravity, `sequential` runs in **Orchestrator** (`conductor-implement`), whereas `/swarm` and `/teamwork` (including `/teamwork [skip-interview]`) are user-invoked slash commands—never auto-invoke them silently; output exact copy-pasteable handoff commands referencing `plan.md` and the linked issue (or `spec.md`).
+-   **Unified Controller & Mode Modals:** Whenever `ask_question` is available (falling back to formatted text choices otherwise), render single-choice `ask_question` modals for:
+    -   unified target intake and track selection or auto-creation (`conductor-implement`),
+    -   legacy-track triage for existing tracks missing `## Execution Mode`,
+    -   execution-mode confirmation and override prompts (`conductor-new-track` and `conductor-implement`),
+    -   legacy `teamwork` / `teamwork [skip-interview]` re-routing to `sequential`, `epic-governor`, or `swarm`, and
+    -   post-execution close-out resume (`conductor-review` and **Finishing a Track**).
+-   **In-Session vs. User-Invoked Slash Commands:** In Antigravity, `sequential` (in **Orchestrator**) and `epic-governor` run in-session after user confirmation, whereas `/swarm` and `/goal` are user-invoked slash commands—never silently auto-invoke `/swarm` or `/goal`. When handing off to `/swarm ...`, `/goal /conductor-implement <track_id>`, or `/goal /swarm ...`, output exact copy-pasteable top-level commands referencing `plan.md`, the linked tracker issue or parent epic (or `spec.md`), and the mandatory **Return Step** (`When execution completes, run /conductor-implement <track_id> to reconcile plan.md and close out via conductor-review.`).
+-   **Greenfield-Only `/teamwork` Boundary:** `/teamwork` is reserved strictly for greenfield projects with no epic or Conductor track yet; `conductor-implement` never hands off to `/teamwork` (nor does `conductor-new-track`).
