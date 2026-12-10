@@ -153,7 +153,7 @@ Inspect `plan.md` for an `## Execution Mode` section before writing code or flip
         -   `sequential` (alias: `Orchestrator` → `sequential`)
         -   `swarm` (alias: `/swarm` → `swarm`)
         -   `epic-governor`
-    -   Read optional `Autonomous Goal (/goal)` (`off` | `on`; defaults to `off` when absent).
+    -   Read optional `Autonomous Goal (/goal)` (`off` | `on`; defaults to `off` when absent) (alias: `/goal` → `on`).
 
 3.  **Legacy `teamwork` / `teamwork [skip-interview]` / `/teamwork` (Refuse & Re-Route):**
     -   **Pause before editing any code.** Explain that `/teamwork` is reserved strictly for greenfield projects without an epic or Conductor track yet, and that `conductor-implement` **never hands off to `/teamwork`**.

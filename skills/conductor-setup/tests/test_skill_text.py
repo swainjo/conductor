@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 SKILLS = Path(__file__).resolve().parents[2]
 EXPLICIT = "When `Done policy` in `conductor/"
 ON_MERGE = "When `Done policy` is `on-merge`"
@@ -480,7 +482,10 @@ def test_review_skill_supports_epic_governor_gate_sha_dedupe() -> None:
 
 def test_stay_on_current_branch_allows_confirmed_epic_governor() -> None:
     """CON-38: stay-on-current-branch allows confirmed epic-governor modal."""
-    text = _read("stay-on-current-branch", "SKILL.md")
+    path = SKILLS / "stay-on-current-branch" / "SKILL.md"
+    if not path.is_file():
+        pytest.skip("fork-only stay-on-current-branch skill not present")
+    text = path.read_text(encoding="utf-8")
     for expected in (
         "conductor-implement",
         "epic-governor",
