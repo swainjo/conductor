@@ -13,51 +13,51 @@
 **Full Test Command:**
 `uv run --with pytest pytest skills/conductor-setup/tests/ skills/conductor-setup/assets/github/tests/ skills/conductor-setup/assets/linear/tests/`
 
-## Wave 1: Execution-Mode Policy, `/goal` Modifier & Antigravity Rule (CON-35)
+## Wave 1: Execution-Mode Policy, `/goal` Modifier & Antigravity Rule (CON-35) [checkpoint: 0cbdb64]
 
 *Waits for: none.*
 
-- [ ] Task: Update offline pytest guards in `skills/conductor-setup/tests/test_workflow_template.py` and `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-35)
-- [ ] Task: Align `skills/conductor-setup/assets/workflow.md` (`## Execution Mode Selection`), `skills/conductor-new-track/references/execution-modes.md`, and `rules/conductor_antigravity.md` with `sequential` / `epic-governor` / `swarm`, greenfield-only `/teamwork`, `Autonomous Goal (/goal)`, Return Step, and the `epic-governor` ↔ Conductor bridge contract (CON-35)
-- [ ] Task: Run full offline `pytest` suite and verify no `SKILL.md` or `conductor/workflow.md` files were modified (CON-35)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Update offline pytest guards in `skills/conductor-setup/tests/test_workflow_template.py` and `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-35) (`0cbdb64`)
+- [x] Task: Align `skills/conductor-setup/assets/workflow.md` (`## Execution Mode Selection`), `skills/conductor-new-track/references/execution-modes.md`, and `rules/conductor_antigravity.md` with `sequential` / `epic-governor` / `swarm`, greenfield-only `/teamwork`, `Autonomous Goal (/goal)`, Return Step, and the `epic-governor` ↔ Conductor bridge contract (CON-35) (`0cbdb64`)
+- [x] Task: Run full offline `pytest` suite and verify no `SKILL.md` or `conductor/workflow.md` files were modified (CON-35) (`0cbdb64`)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) (`0cbdb64`)
 
-## Wave 2: Sub-Flow Planning & Epic-Governor / Review Bridge — Parallel Sub-Issues (CON-36, CON-37)
+## Wave 2: Sub-Flow Planning & Epic-Governor / Review Bridge — Parallel Sub-Issues (CON-36, CON-37) [checkpoint: 1eafb99]
 
 *Waits for: `CON-35`. Note: `CON-36` and `CON-37` modify disjoint `SKILL.md` files; coordinate their disjoint test updates in `skills/conductor-setup/tests/test_skill_text.py` during Wave 2 integration, and apply the unversioned external `/Users/johnswain/.agents/skills/epic-governor/SKILL.md` backup + edit in the governor/human step rather than a disposable worker worktree.*
 
 ### Phase 2A: `conductor-new-track` Sub-Flow & `/goal` Support (CON-36)
 
-- [ ] Task: Update `test_new_track_skill_covers_execution_modes_and_checkboxes` in `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-36)
-- [ ] Task: Implement Caller-Provided Issue/Epic Fast Path, Legacy Triage-Only Sub-Flow, `Autonomous Goal (/goal)`, greenfield-only `/teamwork` boundary, and sub-flow return handoff in `skills/conductor-new-track/SKILL.md` (preserving `execution-modes.md` strictly after `### 2.1a` and zero `tech-stack-log.md` mentions) (CON-36)
-- [ ] Task: Run full offline `pytest` suite to verify `CON-36` green (CON-36)
+- [x] Task: Update `test_new_track_skill_covers_execution_modes_and_checkboxes` in `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-36) (`1eafb99`)
+- [x] Task: Implement Caller-Provided Issue/Epic Fast Path, Legacy Triage-Only Sub-Flow, `Autonomous Goal (/goal)`, greenfield-only `/teamwork` boundary, and sub-flow return handoff in `skills/conductor-new-track/SKILL.md` (preserving `execution-modes.md` strictly after `### 2.1a` and zero `tech-stack-log.md` mentions) (CON-36) (`1eafb99`)
+- [x] Task: Run full offline `pytest` suite to verify `CON-36` green (CON-36) (`1eafb99`)
 
 ### Phase 2B: `epic-governor` ↔ `conductor-review` Bridge & Gate-SHA Dedupe (CON-37)
 
-- [ ] Task: Add `test_review_skill_supports_epic_governor_gate_sha_dedupe` in `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-37)
-- [ ] Task: Implement `.epic/*.md` gate-SHA fast-path verification, delta-only review, `:!.epic` dirty-tree exclusion, parked-task archive guard, and `Epic status: done` transition in `skills/conductor-review/SKILL.md` (preserving `CON-9`, `CON-29`, and `CON-32` invariants) (CON-37)
-- [ ] Task: Back up (`/tmp/epic-governor.SKILL.md.bak`) and update external `/Users/johnswain/.agents/skills/epic-governor/SKILL.md` (§1, §6, §7.7, §8) in the governor/human step and verify all 6 required anchors via `grep -E` (CON-37)
-- [ ] Task: Run full offline `pytest` suite and verify Wave 2 seam integration across `CON-35`..`CON-37` (CON-37)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Add `test_review_skill_supports_epic_governor_gate_sha_dedupe` in `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-37) (`93abc12`)
+- [x] Task: Implement `.epic/*.md` gate-SHA fast-path verification, delta-only review, `:!.epic` dirty-tree exclusion, parked-task archive guard, and `Epic status: done` transition in `skills/conductor-review/SKILL.md` (preserving `CON-9`, `CON-29`, and `CON-32` invariants) (CON-37) (`93abc12`)
+- [x] Task: Back up (`/tmp/epic-governor.SKILL.md.bak`) and update external `/Users/johnswain/.agents/skills/epic-governor/SKILL.md` (§1, §6, §7.7, §8) in the governor/human step and verify all 6 required anchors via `grep -E` (CON-37) (`93abc12`)
+- [x] Task: Run full offline `pytest` suite and verify Wave 2 seam integration across `CON-35`..`CON-37` (CON-37) (`1eafb99`)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) (`1eafb99`)
 
-## Wave 3: Unified Lifecycle Controller in `conductor-implement` & Branch Carve-Out (CON-38)
+## Wave 3: Unified Lifecycle Controller in `conductor-implement` & Branch Carve-Out (CON-38) [checkpoint: a55f66a]
 
 *Waits for: `CON-35`, `CON-36`, `CON-37`.*
 
-- [ ] Task: Update `test_implement_skill_checks_execution_mode_and_confirms_override` and add `test_stay_on_current_branch_allows_confirmed_epic_governor` in `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-38)
-- [ ] Task: Implement unified target intake, auto track creation, post-execution close-out resume, legacy `teamwork` refusal/re-route, `/goal` active-turn guard, `epic-governor` / `swarm` / `sequential` dispatch, plan reconciliation, and canonical `conductor-review` close-out in `skills/conductor-implement/SKILL.md` (zero mentions of `execution-modes.md` or `tech-stack-log.md`) (CON-38)
-- [ ] Task: Add explicit `epic-governor` Option 1 branch-authorization carve-out to `skills/stay-on-current-branch/SKILL.md` (CON-38)
-- [ ] Task: Run full offline `pytest` suite to verify `CON-38` green (CON-38)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Update `test_implement_skill_checks_execution_mode_and_confirms_override` and add `test_stay_on_current_branch_allows_confirmed_epic_governor` in `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-38) (`a55f66a`)
+- [x] Task: Implement unified target intake, auto track creation, post-execution close-out resume, legacy `teamwork` refusal/re-route, `/goal` active-turn guard, `epic-governor` / `swarm` / `sequential` dispatch, plan reconciliation, and canonical `conductor-review` close-out in `skills/conductor-implement/SKILL.md` (zero mentions of `execution-modes.md` or `tech-stack-log.md`) (CON-38) (`a55f66a`)
+- [x] Task: Add explicit `epic-governor` Option 1 branch-authorization carve-out to `skills/stay-on-current-branch/SKILL.md` (CON-38) (`a55f66a`)
+- [x] Task: Run full offline `pytest` suite to verify `CON-38` green (CON-38) (`a55f66a`)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) (`a55f66a`)
 
-## Wave 4: README, Cross-Skill Test Guards & 5-Scenario Dry-Run Walkthrough (CON-39)
+## Wave 4: README, Cross-Skill Test Guards & 5-Scenario Dry-Run Walkthrough (CON-39) [checkpoint: 92e9b59]
 
 *Waits for: `CON-35`, `CON-36`, `CON-37`, `CON-38`.*
 
-- [ ] Task: Update `test_readme_documents_execution_mode_selection` and add `test_no_tracked_teamwork_handoff_across_skills` in `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-39)
-- [ ] Task: Update targeted `README.md` sections (`Features`, `Execution Mode Selection`, `Implement the Track`, `Commands Reference`) preserving untouched prefixes and `CON-31`/`CON-32`/`CON-33` anchors (CON-39)
-- [ ] Task: Run full offline `pytest` suite, run `grep -E` bridge verification on `/Users/johnswain/.agents/skills/epic-governor/SKILL.md`, and record the 5-scenario dry-run walkthrough checklist in the `CON-39` finish comment / PR body (CON-39)
-- [ ] Task: Phase Verification & Checkpoint (Refer to workflow.md)
+- [x] Task: Update `test_readme_documents_execution_mode_selection` and add `test_no_tracked_teamwork_handoff_across_skills` in `skills/conductor-setup/tests/test_skill_text.py` (TDD Red) (CON-39) (`92e9b59`)
+- [x] Task: Update targeted `README.md` sections (`Features`, `Execution Mode Selection`, `Implement the Track`, `Commands Reference`) preserving untouched prefixes and `CON-31`/`CON-32`/`CON-33` anchors (CON-39) (`92e9b59`)
+- [x] Task: Run full offline `pytest` suite, run `grep -E` bridge verification on `/Users/johnswain/.agents/skills/epic-governor/SKILL.md`, and record the 5-scenario dry-run walkthrough checklist in the `CON-39` finish comment / PR body (CON-39) (`92e9b59`)
+- [x] Task: Phase Verification & Checkpoint (Refer to workflow.md) (`92e9b59`)
 
 ## Close-out
 
