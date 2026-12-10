@@ -389,3 +389,25 @@ def test_antigravity_rule_covers_unified_controller_and_no_teamwork_handoff():
         "sequential",
     ):
         assert expected in text, expected
+
+
+def test_review_skill_supports_epic_governor_gate_sha_dedupe() -> None:
+    """CON-37: conductor-review fast-paths verified epic gates safely."""
+    text = _read("conductor-review", "SKILL.md")
+    for expected in (
+        ".epic/*.md",
+        "Epic track:",
+        "Review gate verified SHA",
+        "Final test suite:",
+        ":!conductor",
+        "Fast-path: verified epic-governor gate",
+        "<gate_sha>..HEAD",
+        ":!.epic",
+        "Epic status: done",
+        "git merge-base --is-ancestor <gate_sha> HEAD",
+        "parked `[ ]` tasks",
+    ):
+        assert expected in text, expected
+    assert "execution-modes.md" not in text
+    assert "tech-stack-log.md" not in text
+    assert "teamwork [skip-interview]" not in text
