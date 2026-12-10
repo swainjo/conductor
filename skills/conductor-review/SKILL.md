@@ -103,7 +103,22 @@ Before starting the review process, you MUST locate and read the project's found
     -   Read the track's `plan.md`.
     -   **Extract Commits:** Parse `plan.md` to find recorded git commit hashes (usually in the "Completed" tasks or "History" section).
     -   **Determine Revision Range:** Identify the start (first commit parent) and end (last commit).
-3.  **Load and Analyze Changes (Smart Chunking):**
+3.  **Epic Gate-SHA Dedupe (optional, when reviewing a track):**
+    -   When reviewing a track (`conductor/tracks/<dir_name>/plan.md`), optionally scan `.epic/*.md` (when `.epic/` exists; upstream repos without `.epic/` fall through cleanly) for a ledger whose `Epic track:` equals `conductor/tracks/<dir_name>/plan.md`, whose `Epic status:` is `closing` or `done`, and whose `Review gate verified SHA:` is a valid commit `<gate_sha>` (not `pending`, verified via `git rev-parse --verify --quiet <gate_sha>^{commit}`).
+    -   Confirm the ledger records zero open Critical, High, or Stop-now findings and inspect its `Final test suite:` entry (passing vs missing, `pending`, or failing).
+    -   Check non-`conductor/` diff against `<gate_sha>`:
+        `git diff --name-only <gate_sha> HEAD -- . ':!conductor'`
+        (works both on `epic/<slug>` and after squash/rebase PR merges on `main`).
+    -   **Fast-Path Verification (when non-`conductor/` diff vs `<gate_sha>` is empty):**
+        -   Skip re-running per-sub-issue code diff analysis and skip re-running the full test suite when `Final test suite:` in `.epic/<slug>.md` records a passing result (re-run the test suite if `Final test suite:` is missing, `pending`, or failing).
+        -   Still verify: (a) `plan.md` checkboxes match merged/parked issues, (b) `### Quality Gates` including changelog entry check where applicable, and (c) **run `§2.3` step 5 parent-epic tracker close-out** (`linear-review` / `github-review` parent finish comment, `linear-label-review` / `github-label-review`, parent status per `Done policy`).
+        -   Emit `§2.4` noting `Fast-path: verified epic-governor gate at <short_gate_sha>` in Summary.
+        -   If fast-path finds any gap (missing changelog, unchecked non-parked box, label/gate issue), route through `§3.1` and `§3.2`; if zero findings, proceed to `§3.3 Track Cleanup`.
+    -   **Delta-Only Review (when `git merge-base --is-ancestor <gate_sha> HEAD` is true and non-`conductor/` diff is non-empty):**
+        -   Run `§2.2` chunked diff analysis and `§2.3` verification strictly on `<gate_sha>..HEAD -- . ':!conductor'` (plus `plan.md`, `### Quality Gates`, parent-epic `§2.3` step 5, and `§3.3 Track Cleanup`).
+    -   **Full Review Fallback:**
+        -   If no matching `.epic/*.md` exists, the ledger has unresolved Critical, High, or Stop-now findings, or `<gate_sha>` is neither an ancestor of `HEAD` nor tree-equal on non-`conductor/` files, run the full standard `conductor-review` protocol unchanged.
+4.  **Load and Analyze Changes (Smart Chunking):**
     -   **Volume Check:** Run `git diff --shortstat <revision_range> -- . ':!conductor'` first.
     -   **Strategy Selection:**
         -   **Small/Medium Changes (< 300 lines):**
@@ -194,13 +209,13 @@ Before starting the review process, you MUST locate and read the project's found
 ### 3.2 Commit Review Changes
 **PROTOCOL: Ensure all review-related changes are committed and tracked in the plan.**
 
-1.  **Check for Changes:** Use `git status --porcelain` to check for any uncommitted changes (staged or unstaged) in the repository.
+1.  **Check for Changes:** Use `git status --porcelain -- . ':!.epic'` to check for any uncommitted changes (staged or unstaged) in the repository, excluding untracked `.epic/` ledgers so they are never offered for commit as `Review Fixes`.
 2.  **Condition for Action:**
     -   If NO changes are detected, proceed to '3.3 Track Cleanup'.
     -   If changes are detected:
         a. **Check for Track Context:**
             - If you are NOT reviewing a specific track (i.e., you don't have a `plan.md` in context), ask the user for confirmation using a **Yes/No question** if you should commit the detected uncommitted changes.
-                - If 'yes', stage all changes and commit with `fix(conductor): Apply review suggestions <brief description of changes>`.
+                - If 'yes', stage all changes (excluding `.epic/`) and commit with `fix(conductor): Apply review suggestions <brief description of changes>`.
                 - Proceed to '3.3 Track Cleanup'.
         b. **Handle Track-Specific Changes:**
             i.   **Confirm with User:** Ask the user for confirmation using a **Yes/No question** if you should commit the uncommitted changes and update the track's plan.
@@ -214,7 +229,7 @@ Before starting the review process, you MUST locate and read the project's found
                      - [~] Task: Apply review suggestions
                      ```
                  - **Commit Code:**
-                   - Stage all code changes related to the track (excluding `plan.md`).
+                   - Stage all code changes related to the track (excluding `plan.md` and `.epic/`).
                    - Commit with message: `fix(conductor): Apply review suggestions for track '<track_name>'`.
                  - **Record SHA:**
                    - Get the short SHA (first 7 characters) of the commit.
@@ -237,10 +252,12 @@ Before starting the review process, you MUST locate and read the project's found
     - If closing is **not** authorized yet (for example, `explicit` policy without a user close instruction, leaving the issue `In Review`, `in-review`, or `In Progress`), **do NOT archive**: leave the track in `conductor/tracks/<dir_name>/` and explain that archival waits until the linked issue closes.
 
 3. **Archive Track (explicit engine step):**
+    - **Parked Tasks Guard (epic tracks):** Before archiving an epic track, inspect `plan.md`. Do **not** archive while non-close-out parked `[ ]` tasks remain in `plan.md` — leave the track in `conductor/tracks/<dir_name>/` and explain why (preserving `### Finishing a Track` and `conductor-status` §2.3a invariants).
     - In **file-based mode** (neither `conductor/linear.md` nor `conductor/github.md` exists), or in **tracker-backed mode** when Step 2 authorizes closing (unless the user explicitly chooses Delete or Skip):
         - Run `mkdir -p conductor/archive && git mv conductor/tracks/<dir_name> conductor/archive/<dir_name>` using the actual directory name `<dir_name>`.
         - In **file-based mode**, remove the track section from `conductor/tracks.md`. In **tracker-backed mode**, do not require `tracks.md` edits unless `conductor/tracks.md` contains an entry for that track.
         - Stage changes and commit with message: `chore(conductor): Archive track '<track_id>'`.
+        - If a matching `.epic/<slug>.md` ledger exists for the archived epic track, update its header to `Epic status: done` (do not stage or commit `.epic/`).
         - Announce to the user that the track has been archived to `conductor/archive/<dir_name>/`.
 
 4. **Optional Delete or Skip (if requested by the user):**
