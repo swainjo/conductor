@@ -21,6 +21,8 @@ requests it in the **same turn**, using clear intent such as:
 - "create a branch", "new branch", "branch off", "checkout -b", "git switch -c"
 - "rename this branch", "move this work to a branch called …"
 
+Confirming Option 1 of `conductor-implement`'s `epic-governor` modal (`create the epic/<slug> integration branch and worker branches`) counts as an explicit same-turn user request authorizing those planned epic branches.
+
 If the user did not ask, **never** run:
 
 - `git checkout -b …` / `git switch -c …`

@@ -219,19 +219,60 @@ def test_new_track_skill_covers_execution_modes_and_checkboxes():
 
 
 def test_implement_skill_checks_execution_mode_and_confirms_override():
-    """CON-28: conductor-implement checks mode and pauses before editing."""
+    """CON-38: conductor-implement unifies intake, dispatch, and close-out."""
     text = _read("conductor-implement", "SKILL.md")
-    assert "## Execution Mode" in text
-    assert "Selected Mode" in text
-    assert "`Orchestrator`" in text
-    assert "`/swarm`" in text
-    assert "`/teamwork`" in text
-    assert "single-choice confirmation question" in text
-    assert "Pause before editing any code" in text
-    assert "Override:" in text
-    assert "Unrecognized `Selected Mode`" in text
-    assert "silently invoke `/swarm` or `/teamwork`" in text
-    assert "### Finishing a Track" in text
+    for expected in (
+        "PREFIX-XXX",
+        "#N",
+        "Epic status: closing",
+        RECONCILE,
+        "Govern the whole parent epic",
+        "Implement only this sub-issue",
+        "Caller-Provided Issue/Epic Fast Path",
+        "Legacy Triage-Only Sub-Flow",
+        "git log --diff-filter=A -n 1 --format=%H -- "
+        "conductor/tracks/<dir_name>/plan.md",
+        ".epic/*.md",
+        "Enter Close-Out & Reconcile Mode",
+        "## Execution Mode",
+        "Selected Mode",
+        "`Orchestrator`",
+        "`/swarm`",
+        "`epic-governor`",
+        "`/teamwork`",
+        "never hands off to `/teamwork`",
+        "Re-routed legacy teamwork mode",
+        "Unrecognized `Selected Mode`",
+        "Autonomous Goal (/goal)",
+        "/goal /conductor-implement <track_id>",
+        "/goal /swarm",
+        "<!-- GOAL_COMPLETE -->",
+        "<!-- GOAL_CANCELLED -->",
+        "create the epic/<slug> integration branch and worker branches",
+        "Override: Overrode epic-governor to sequential in "
+        "conductor-implement",
+        "When execution completes, run /conductor-implement <track_id> to "
+        "reconcile plan.md and close out via conductor-review.",
+        "single-choice confirmation",
+        "Pause before editing any code",
+        "Override:",
+        "Never silently invoke `/swarm` or `/goal`",
+        "conductor-review",
+        "### Finishing a Track",
+        "non-close-out parked `[ ]` tasks",
+        "Epic status: done",
+        "tech-stack.md",
+    ):
+        assert expected in text, expected
+
+    assert "preserving `[skip-interview]`" not in text
+    assert "execution-modes.md" not in text
+    assert "tech-stack-log.md" not in text
+
+    close_out_pos = text.index("Enter Close-Out & Reconcile Mode")
+    mode_pos = text.index("Check `## Execution Mode`")
+    in_progress_pos = text.index("Update Status to 'In Progress'")
+    assert close_out_pos < mode_pos < in_progress_pos
 
 
 def test_readme_documents_execution_mode_selection():
@@ -420,3 +461,16 @@ def test_review_skill_supports_epic_governor_gate_sha_dedupe() -> None:
     assert "execution-modes.md" not in text
     assert "tech-stack-log.md" not in text
     assert "teamwork [skip-interview]" not in text
+
+
+def test_stay_on_current_branch_allows_confirmed_epic_governor() -> None:
+    """CON-38: stay-on-current-branch allows confirmed epic-governor modal."""
+    text = _read("stay-on-current-branch", "SKILL.md")
+    for expected in (
+        "conductor-implement",
+        "epic-governor",
+        "Option 1",
+        "create the epic/<slug> integration branch and worker branches",
+        "same-turn user request",
+    ):
+        assert expected in text, expected
